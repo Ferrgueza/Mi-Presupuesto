@@ -491,6 +491,7 @@ const DEFAULT_PARAMS = {
   mesRodaje: "Abril",
   colchon: 0,       // lo que hay ahora en la cuenta del colchón (a esto se suman los aportes mensuales)
   colchonObjetivo: 0, // objetivo del colchón (opcional; 0 = sin objetivo)
+  colchonMov: [],   // movimientos del colchón: [{id, fecha, importe (− sacas, + metes), motivo, ajuste?}]
   saldoSantander: 0,
   saldoTradeRepublic: 0,
   extras: [],       // gastos personalizados por meses: [{id, nombre, importe, meses}]
@@ -1005,6 +1006,12 @@ function construirLibro() {
     const goalRows = goals.map(g => ({ "Nombre": g.nombre, "Meta (€)": g.meta }));
     const wsGoals = XLSX.utils.json_to_sheet(goalRows.length ? goalRows : [{ "Nombre": "", "Meta (€)": "" }]);
     XLSX.utils.book_append_sheet(wb, wsGoals, "Objetivos");
+
+    // --- Hoja Movimientos del colchón ---
+    if (usaCol() && (params.colchonMov || []).length) {
+      const movRows = params.colchonMov.slice().sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "")).map(x => ({ "Fecha": x.fecha, "Tipo": x.importe < 0 ? "Saco" : "Meto", "Importe": x.importe, "Motivo": x.motivo || (x.ajuste ? "Sin detallar (ajuste al cuadrar)" : "") }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(movRows), "Movimientos colchón");
+    }
 
     // --- Hoja para poder RESTAURAR la copia (los datos exactos, en trozos por el límite de celda de Excel) ---
     const todo = JSON.stringify({ version: 1, params, monthsDataByYear, goals, gastosByYear });
@@ -1527,22 +1534,92 @@ function renderComparisonRow(r) {
 
 // ---------- Comprobar el saldo real de la cuenta de ahorro ----------
 let compResultado = null; // {real, calculado, diff} de la última comprobación hecha en esta sesión
+// Saldo del colchón = lo que tenías + aportes de cada mes + movimientos apuntados (sacar/meter).
+const movColchon = () => (params.colchonMov || []).reduce((a, x) => a + (Number(x.importe) || 0), 0);
+const saldoColchon = () => round2((Number(params.colchon) || 0) + sumAllYears(r => r.totalColchon || 0) + movColchon());
+let colModo = null, colEditId = null;   // null | "mov" | "cuadrar"
+function renderColchonMovs() {
+  const lista = (params.colchonMov || []).slice().sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || b.id - a.id);
+  const nombre = escapeHtml(cn("colchon"));
+  let form = "";
+  if (colModo === "mov") {
+    const ed = colEditId ? lista.find(x => x.id === colEditId) : null;
+    const saca = ed ? ed.importe < 0 : true;
+    form = `<div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <div class="field"><label>¿Qué ha pasado?</label><select id="cm-tipo"><option value="saca" ${saca ? "selected" : ""}>Saco dinero del colchón (−)</option><option value="mete" ${saca ? "" : "selected"}>Meto dinero extra (+)</option></select></div>
+      <div class="two-col">
+        <div class="field"><label>Importe (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="cm-importe" value="${ed ? String(Math.abs(ed.importe)).replace(".", ",") : ""}" placeholder="Ej. 300"></div>
+        <div class="field"><label>Fecha</label><input type="date" class="signed-input" id="cm-fecha" value="${ed ? ed.fecha : hoyISO()}"></div>
+      </div>
+      <div class="field"><label>¿Para qué?</label><input type="text" id="cm-motivo" value="${ed ? escapeHtml(ed.motivo || "") : ""}" placeholder="Ej. PS5, imprevisto del coche…"></div>
+      <div style="display:flex; gap:8px;"><button class="btn" id="cm-guardar" type="button">${ed ? "Guardar cambios" : "Apuntar movimiento"}</button><button class="btn secondary" id="cm-cancelar" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button></div>
+    </div>`;
+  } else if (colModo === "cuadrar") {
+    form = `<div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <p style="font-size:12.5px; color:var(--gray); margin:0 0 8px;">Escribe lo que ves ahora en ${nombre} en el banco. Si no coincide con <strong>${euro(saldoColchon())}</strong>, la app apunta un movimiento «sin detallar» por la diferencia y el saldo queda cuadrado. Luego puedes ponerle fecha y motivo con ✎.</p>
+      <div class="field"><label>Saldo real en ${nombre} (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="cm-real" placeholder="Ej. 7000"></div>
+      <div style="display:flex; gap:8px;"><button class="btn" id="cm-cuadrar-ok" type="button">Cuadrar</button><button class="btn secondary" id="cm-cancelar" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button></div>
+    </div>`;
+  }
+  const botones = colModo ? "" : `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;"><button class="btn small" id="cm-nuevo" type="button">➕ Apuntar movimiento</button><button class="btn small secondary" id="cm-cuadrar" type="button" style="color:var(--fg); border-color:var(--border);">🎯 Cuadrar con mi saldo real</button></div>`;
+  const filas = lista.length ? `<div style="margin-top:12px; font-size:12px; color:var(--gray); font-weight:600;">Movimientos apuntados (${euro(movColchon())})</div>` + lista.map(x => `<div class="result-row"><span class="label">${escapeHtml(x.motivo || (x.ajuste ? "Sin detallar" : "—"))}<span style="display:block; font-size:11px; color:var(--light-gray); font-weight:400;">${x.fecha ? fechaBonita(x.fecha).split(",").slice(-1)[0].trim() + " " + x.fecha.slice(0, 4) : ""}${x.ajuste ? " · ajuste al cuadrar" : ""}</span></span><span class="value" style="color:${x.importe < 0 ? "var(--red)" : "var(--teal)"}">${x.importe > 0 ? "+" : ""}${euro(x.importe)}</span><button class="goal-delete g-btn" data-cm-edit="${x.id}" aria-label="Editar">✎</button><button class="goal-delete g-btn" data-cm-del="${x.id}" aria-label="Borrar">✕</button></div>`).join("") : "";
+  return botones + form + filas;
+}
 function renderColchonCard(gastoMes) {
-  const saldo = (Number(params.colchon) || 0) + sumAllYears(r => r.totalColchon || 0);
+  const saldo = saldoColchon();
   const obj = Number(params.colchonObjetivo) || 0;
   const pct = obj > 0 ? Math.min(100, Math.max(0, saldo / obj * 100)) : 0;
   const meses = gastoMes > 0 ? saldo / gastoMes : 0;
   const aporte = Number(params.aporteColchon) || 0;
   return `
     <div class="section-title">Colchón en ${escapeHtml(cn("colchon"))}</div>
-    <div class="card">
+    <div class="card" id="col-card">
       <div class="result-row"><span class="label">Tienes en el colchón</span><span class="value">${euro(saldo)}</span></div>
       ${obj > 0 ? `<div class="cat-bar-bg" style="margin:6px 0 4px;"><div class="cat-bar-fill" style="width:${pct.toFixed(1)}%; background:var(--gold);"></div></div>
       <div style="font-size:12px; color:var(--gray); margin-bottom:6px;">${saldo >= obj ? "✓ Objetivo alcanzado" : `Faltan ${euro(obj - saldo)} para tu objetivo de ${euro(obj)} (${pct.toFixed(0)} %)`}</div>` : ""}
       <div class="result-row"><span class="label">Cubre ${meses.toLocaleString("es-ES", { maximumFractionDigits: 1 })} meses de gastos esenciales</span><span class="value"></span></div>
       <div class="result-row"><span class="label">Aporte mensual ahora</span><span class="value">${euro(aporte)}</span></div>
-      <p style="font-size:11.5px; color:var(--gray); margin:8px 0 0;">Es lo que indicaste en Ajustes («Colchón que tienes») más lo que apartas cada mes. Si no coincide con el banco, corrígelo en Ajustes.</p>
+      <p style="font-size:11.5px; color:var(--gray); margin:8px 0 0;">Es lo que indicaste en Ajustes («Colchón que tienes») más lo que apartas cada mes, más los movimientos que apuntes aquí (lo que sacas o metes de más).</p>
+      ${renderColchonMovs()}
     </div>`;
+}
+function bindColchon() {
+  const refrescar = () => render();
+  const $ = id => document.getElementById(id);
+  const nuevo = $("cm-nuevo"); if (nuevo) nuevo.onclick = () => { colModo = "mov"; colEditId = null; refrescar(); };
+  const cuad = $("cm-cuadrar"); if (cuad) cuad.onclick = () => { colModo = "cuadrar"; colEditId = null; refrescar(); };
+  const canc = $("cm-cancelar"); if (canc) canc.onclick = () => { colModo = null; colEditId = null; refrescar(); };
+  document.querySelectorAll("[data-cm-edit]").forEach(b => b.onclick = () => { colModo = "mov"; colEditId = Number(b.dataset.cmEdit); refrescar(); const c = $("col-card"); if (c && c.scrollIntoView) c.scrollIntoView({ block: "center" }); });
+  document.querySelectorAll("[data-cm-del]").forEach(b => b.onclick = () => {
+    const id = Number(b.dataset.cmDel), x = (params.colchonMov || []).find(m => m.id === id);
+    if (!x || !confirm(`¿Borrar este movimiento (${euro(x.importe)}${x.motivo ? " · " + x.motivo : ""})? El saldo del colchón volverá a contarlo.`)) return;
+    params.colchonMov = params.colchonMov.filter(m => m.id !== id);
+    if (colEditId === id) { colModo = null; colEditId = null; }
+    saveParams(); refrescar();
+  });
+  const guardar = $("cm-guardar");
+  if (guardar) guardar.onclick = () => {
+    const imp = parseNum($("cm-importe").value), fecha = $("cm-fecha").value, motivo = $("cm-motivo").value.trim();
+    if (!(imp > 0)) { alert("Escribe un importe mayor que 0."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { alert("Elige una fecha."); return; }
+    const importe = round2($("cm-tipo").value === "saca" ? -imp : imp);
+    if (colEditId) {
+      params.colchonMov = (params.colchonMov || []).map(m => m.id === colEditId ? { ...m, fecha, importe, motivo } : m);
+    } else {
+      params.colchonMov = [...(params.colchonMov || []), { id: Date.now(), fecha, importe, motivo }];
+    }
+    colModo = null; colEditId = null; saveParams(); refrescar(); showToast("Movimiento apuntado");
+  };
+  const ok = $("cm-cuadrar-ok");
+  if (ok) ok.onclick = () => {
+    const txt = $("cm-real").value.trim(), real = parseNum(txt);
+    if (!txt || isNaN(real)) { alert("Escribe el saldo que ves en el banco."); return; }
+    const diff = round2(real - saldoColchon());
+    if (Math.abs(diff) < 0.005) { colModo = null; refrescar(); showToast("Ya cuadra ✓"); return; }
+    if (!confirm(`La app calcula ${euro(saldoColchon())} y tú tienes ${euro(real)}. Se apuntará un movimiento de ${diff > 0 ? "+" : ""}${euro(diff)} «sin detallar». ¿Continuar?`)) return;
+    params.colchonMov = [...(params.colchonMov || []), { id: Date.now(), fecha: hoyISO(), importe: diff, motivo: "", ajuste: true }];
+    colModo = null; saveParams(); refrescar(); showToast("Colchón cuadrado");
+  };
 }
 
 function renderComprobarSaldo(saldoCalc) {
@@ -1683,7 +1760,7 @@ function renderResumen() {
   const ratioFijos = salarioTotal ? fijosTotal / salarioTotal : 0;
   const ratioInversion = salarioTotal ? inversionTotal / salarioTotal : 0;
   const fijosEsencialesMes = params.alquiler + params.compra + params.gasolina + (params.fijos || []).reduce((a, f) => a + (Number(f.importe) || 0), 0);
-  const mesesColchon = fijosEsencialesMes ? ((Number(params.colchon) || 0) + sumAllYears(r => r.totalColchon || 0)) / fijosEsencialesMes : 0;
+  const mesesColchon = fijosEsencialesMes ? saldoColchon() / fijosEsencialesMes : 0;
 
   // Los saldos arrastran lo acumulado en años anteriores, no empiezan de cero cada enero.
   const prior = priorYearsContribution(activeYear);
@@ -2403,6 +2480,7 @@ function attachHandlers() {
     };
   });
   bindPieCard();
+  bindColchon();
   const compBtn = document.getElementById("comp-btn");
   if (compBtn) {
     const calcActual = () => params.saldoSantander + sumAllYears(r => r.totalSantander);
@@ -2817,6 +2895,18 @@ function renderComoVas(y, m, lista) {
 }
 
 // Compara lo gastado este mes con el mes anterior, a la misma altura del mes si es el mes en curso.
+// Aviso discreto en el Diario: suscripciones que se cobran en los próximos 7 días (sin contar hoy, que ya se apunta sola).
+function renderProximosCobros() {
+  const lista = params.subsLista || [];
+  if (!lista.length) return "";
+  const hoy = new Date(); const h0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const limite = new Date(h0); limite.setDate(limite.getDate() + 7);
+  const prox = lista.map(sb => ({ sb, d: subProximoCobro(sb, h0) })).filter(x => x.d > h0 && x.d <= limite && Number(x.sb.importe) > 0).sort((a, b) => a.d - b.d);
+  if (!prox.length) return "";
+  const dia = d => d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }).replace(".", "");
+  const total = round2(prox.reduce((a, x) => a + Number(x.sb.importe), 0));
+  return `<div class="no-print" id="aviso-proximos" style="border:1px solid var(--border); background:var(--surface); color:var(--fg); border-radius:10px; padding:10px 12px; font-size:12.5px; margin-bottom:12px; line-height:1.5;">🔁 <strong>Próximos cobros (7 días):</strong> ${prox.map(x => `${escapeHtml(x.sb.nombre)} ${euro(x.sb.importe)} · ${dia(x.d)}`).join(" · ")}${prox.length > 1 ? ` — <strong>${euro(total)}</strong>` : ""}</div>`;
+}
 // ---------- Suscripciones que se apuntan solas en el Diario ----------
 function diaAntes(iso) { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - 1); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); }
 // Un cobro por suscripción y periodo (mes, o año si es anual): aunque cambies el día en Ajustes no se duplica.
@@ -3031,6 +3121,7 @@ function renderGastos() {
   return `
     ${renderAvisoFaltan()}
     ${renderAvisoCopia()}
+    ${renderProximosCobros()}
     <div class="year-switch">
       <button id="g-prev" aria-label="Mes anterior">‹</button>
       <span class="year-label">${MONTHS[m]} ${y}</span>
