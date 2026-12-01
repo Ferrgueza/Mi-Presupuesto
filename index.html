@@ -51,7 +51,24 @@
   .goal-pace.ok{background:var(--ok-bg); color:var(--teal);}
   .goal-pace.bad{background:var(--red-bg); color:var(--red);}
   .print-only{display:none;}
+  #print-mes{display:none;}
+  #print-mes{color:#111827; font-size:13px;}
+  #print-mes h2{margin:0 0 6px; font-size:22px; color:#1E2761; border-bottom:3px solid #1E2761; padding-bottom:6px;}
+  #print-mes h3{margin:18px 0 8px; font-size:15px; color:#fff; background:#1E2761; padding:6px 10px; border-radius:4px; break-after:avoid;}
+  #print-mes table{width:100%; border-collapse:collapse; font-size:13px; break-inside:auto;}
+  #print-mes tr{break-inside:avoid;}
+  #print-mes td, #print-mes th{padding:5px 8px; border-bottom:1px solid #6B7280; text-align:left;}
+  #print-mes th{background:#DDE3F0; color:#1E2761; font-weight:800;}
+  #print-mes td.n, #print-mes th.n{text-align:right; white-space:nowrap; font-weight:700;}
+  #print-mes .sec{color:#374151; font-weight:400;}
+  #print-mes .sw{display:inline-block; width:14px; height:14px; border-radius:3px; margin-right:7px; vertical-align:-2px; border:1px solid #111827;}
+  #print-mes .tot td{background:#EEF1F8; font-weight:800;}
+  #print-mes .up{color:#B42318;} #print-mes .down{color:#0B6B3A;}
+  #print-mes .row2{display:flex; gap:16px; align-items:center; break-inside:avoid;}
+  #print-mes .row2 > .pie{flex:0 0 42%;} #print-mes .row2 > .leg{flex:1;}
   @media print{
+    body.print-mes #app{display:none !important;}
+    body.print-mes #print-mes{display:block !important; color:#1E2761; background:#fff; padding:8px 12px;}
     :root, :root[data-dark="1"]{--offwhite:#fff; --surface:#fff; --fg:#1E2761; --gray:#5B6472; --light-gray:#8A94A6; --border:#E3E8F2; --input-bg:#fff; --red-bg:#FCEAEA; --ok-bg:#E7F5F2;}
     nav.tabbar, .no-print, .year-switch button, .goal-delete, .undo-bar, #btn-add-goal, .goal-form, .goal-date-row, .save-toast{display:none !important;}
     .print-only{display:block !important;}
@@ -1776,6 +1793,89 @@ function bindPieCard() {
   card.querySelectorAll("[data-pie-cat]").forEach(el => el.onclick = () => { pieSel = pieSel === el.dataset.pieCat ? null : el.dataset.pieCat; refresh(); });
 }
 
+let resumenMesElegido = null;
+function resumenMesSel() {
+  if (resumenMesElegido !== null) return resumenMesElegido;
+  const h = new Date();
+  return activeYear === h.getFullYear() ? h.getMonth() : 11;
+}
+function htmlResumenMes(i) {
+  const y = activeYear, mData = getMonthsForYear(y)[i], r = calcMonth(mData);
+  const fila = (a, b) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`;
+  let mens = "";
+  if (!r) mens = `<p>No hay salario escrito en ${MONTHS[i]}, así que Mensual no tiene cálculo.</p>`;
+  else {
+    const f = [fila("Salario", euro(Number(mData.salario) || 0)), fila("Fijos y ocasionales", euro(r.totalFijosOcasional))];
+    if (r.ingresosExtra) f.push(fila("Ingresos extra", euro(r.ingresosExtra)));
+    f.push(fila("Ocio presupuestado", euro(r.ocioPresupuestado)), fila("Ocio y comida fuera realmente gastado", euro(r.ocioRealGastado)));
+    if (r.ajusteGasolina) f.push(fila("Ajuste de gasolina", euro(r.ajusteGasolina)));
+    if (r.ajusteCompra) f.push(fila("Ajuste de compra", euro(r.ajusteCompra)));
+    if (r.saldoRealFinal !== null && r.saldoRealFinal !== undefined) f.push(fila("Cuadre del mes (ocio sin detallar)", euro(r.cuadre)));
+    if (r.gastoExcepcional) f.push(fila("Gasto excepcional" + (r.gastoExcepcionalNota ? ` (${escapeHtml(r.gastoExcepcionalNota)})` : ""), euro(r.gastoExcepcional)));
+    f.push(fila(`→ ${escapeHtml(cn("ahorro"))}`, euro(r.totalSantander)));
+    if (r.totalTradeRepublic) f.push(fila(`→ ${escapeHtml(cn("inversion"))}`, euro(r.totalTradeRepublic)));
+    if (r.totalColchon) f.push(fila(`→ ${escapeHtml(cn("colchon"))}`, euro(r.totalColchon)));
+    f.push(fila(`→ ${escapeHtml(cn("diario"))}`, euro(r.totalING)));
+    mens = `<table>${f.join("")}</table>`;
+  }
+  const lista = gastosDelMes(y, i).slice().sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+  const tot = lista.reduce((a, g) => a + g.importe, 0), pun = lista.filter(g => g.puntual).reduce((a, g) => a + g.importe, 0);
+  const porCat = {};
+  lista.forEach(g => { const o = porCat[g.cat] || (porCat[g.cat] = { n: 0, p: 0 }); if (g.puntual) o.p += g.importe; else o.n += g.importe; });
+  const cats = Object.keys(porCat).sort((a, b) => (porCat[b].n + porCat[b].p) - (porCat[a].n + porCat[a].p));
+  const catHtml = cats.length ? `<table><tr><th>Categoría</th><th class="n">Normal</th><th class="n">⚡ Puntual</th><th class="n">Total</th></tr>${cats.map(id => `<tr><td>${catDe(id).e} ${escapeHtml(catDe(id).n)}</td><td class="n">${euro(porCat[id].n)}</td><td class="n">${porCat[id].p ? euro(porCat[id].p) : "—"}</td><td class="n">${euro(porCat[id].n + porCat[id].p)}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td class="n">${euro(tot - pun)}</td><td class="n">${pun ? euro(pun) : "—"}</td><td class="n">${euro(tot)}</td></tr></table>` : `<p>No hay gastos apuntados en el Diario.</p>`;
+
+  // Gráfico circular del mes (colores oscuros y vivos para que se vean al imprimir)
+  const COL = ["#C0392B", "#E67E22", "#B7950B", "#1E8449", "#1F77B4", "#6C3483", "#C2185B", "#00838F", "#6D4C41", "#34495E", "#8E44AD", "#7B8794"];
+  let filas = cats.map(id => ({ id, v: porCat[id].n + porCat[id].p }));
+  const grandes = filas.filter((f, k) => k < 9 && f.v / tot >= 0.03), resto = filas.filter(f => !grandes.includes(f));
+  if (resto.length > 1) grandes.push({ id: "__otras__", v: resto.reduce((a, f) => a + f.v, 0) }); else if (resto.length === 1) grandes.push(resto[0]);
+  const colorDe = id => COL[Math.min(grandes.findIndex(f => f.id === id), 11)];
+  const nomF = f => f.id === "__otras__" ? "••• Otras" : `${catDe(f.id).e} ${escapeHtml(catDe(f.id).n)}`;
+  let pie = "";
+  if (tot > 0) {
+    const R = 100, C = 110;
+    let svg;
+    if (grandes.length === 1) svg = `<circle cx="${C}" cy="${C}" r="${R}" fill="${colorDe(grandes[0].id)}" stroke="#fff" stroke-width="2"/>`;
+    else { let ang = -Math.PI / 2; svg = grandes.map(f => { const a = f.v / tot * Math.PI * 2, a2 = ang + a; const x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang), x2 = C + R * Math.cos(a2), y2 = C + R * Math.sin(a2); const d = `M${C},${C} L${x1.toFixed(2)},${y1.toFixed(2)} A${R},${R} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`; ang = a2; return `<path d="${d}" fill="${colorDe(f.id)}" stroke="#fff" stroke-width="2"/>`; }).join(""); }
+    pie = `<div class="row2"><div class="pie"><svg viewBox="0 0 220 220" width="100%">${svg}</svg></div><div class="leg"><table>${grandes.map(f => `<tr><td><span class="sw" style="background:${colorDe(f.id)}"></span>${nomF(f)}</td><td class="n">${euro(f.v)}</td><td class="n">${(f.v / tot * 100).toFixed(0)} %</td></tr>`).join("")}</table></div></div>`;
+  }
+  // Normal frente a puntual
+  const barra = pun > 0.005 && tot > 0 ? `<div style="margin:12px 0 4px; font-weight:700;">Normal ${euro(tot - pun)} · ⚡ Puntual ${euro(pun)}</div><div style="display:flex; height:20px; border:1px solid #111827; border-radius:4px; overflow:hidden;"><div style="width:${((tot - pun) / tot * 100).toFixed(1)}%; background:#1E2761;"></div><div style="width:${(pun / tot * 100).toFixed(1)}%; background:#E67E22;"></div></div><div style="font-size:11.5px; margin-top:3px;" class="sec">Azul = gasto normal · naranja = puntual (no es tu gasto de cada mes)</div>` : "";
+
+  // Frente al mes anterior (sin puntuales en ninguno de los dos)
+  const py = i === 0 ? y - 1 : y, pm = i === 0 ? 11 : i - 1;
+  const prevL = gastosDelMes(py, pm).filter(g => !g.puntual);
+  let comp = "";
+  if (prevL.length) {
+    const ta = sumaPorCat(lista.filter(g => !g.puntual)), tp = sumaPorCat(prevL);
+    const totA = tot - pun, totP = prevL.reduce((a, g) => a + g.importe, 0);
+    const ids = [...new Set([...Object.keys(ta), ...Object.keys(tp)])].map(id => ({ id, a: ta[id] || 0, p: tp[id] || 0 })).map(x => ({ ...x, d: x.a - x.p })).filter(x => Math.abs(x.d) >= 1).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 8);
+    const sg = d => (d > 0 ? "+" : "−") + euro(Math.abs(d)), cl = d => d > 0 ? "up" : "down";
+    comp = `<h3>Frente a ${MONTHS[pm]} (sin contar los ⚡ puntuales)</h3><table><tr><th>Categoría</th><th class="n">${MONTHS[i].slice(0, 3)}</th><th class="n">${MONTHS[pm].slice(0, 3)}</th><th class="n">Diferencia</th></tr>${ids.map(x => `<tr><td>${catDe(x.id).e} ${escapeHtml(catDe(x.id).n)}</td><td class="n">${euro(x.a)}</td><td class="n">${euro(x.p)}</td><td class="n ${cl(x.d)}">${sg(x.d)}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td class="n">${euro(totA)}</td><td class="n">${euro(totP)}</td><td class="n ${cl(totA - totP)}">${Math.abs(totA - totP) < 1 ? "igual" : sg(totA - totP)}</td></tr></table><div style="font-size:11.5px; margin-top:3px;" class="sec">Rojo = gastas más que el mes anterior · verde = menos.</div>`;
+  }
+
+  const puntuales = lista.filter(g => g.puntual);
+  const punHtml = puntuales.length ? `<h3>⚡ Gastos puntuales (no son gasto normal)</h3><table>${puntuales.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)} <span class="sec">· ${escapeHtml(catDe(g.cat).n)}</span></td><td class="n">${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
+  const todos = lista.length ? `<h3>Todos los gastos del Diario</h3><table>${lista.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)}${g.puntual ? " ⚡" : ""} <span class="sec">· ${escapeHtml(catDe(g.cat).n)}</span></td><td class="n">${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
+  const ing = ingresosDelMes(y, i);
+  const ingHtml = ing.length ? `<h3>Ingresos apuntados en el Diario</h3><table>${ing.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)}</td><td class="n">+${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
+  return `<h2>Resumen de ${MONTHS[i]} ${y}</h2>
+    ${mData.nota ? `<p><em>${escapeHtml(mData.nota)}</em></p>` : ""}
+    <h3>Mensual</h3>${mens}
+    <h3>Gastos del Diario · ${euro(tot)}</h3>${pie}${barra}
+    <h3>Por categoría</h3>${catHtml}${comp}${punHtml}${ingHtml}${todos}`;
+}
+function imprimirMes(i) {
+  let div = document.getElementById("print-mes");
+  if (!div) { div = document.createElement("div"); div.id = "print-mes"; document.body.appendChild(div); }
+  div.innerHTML = htmlResumenMes(i);
+  document.body.classList.add("print-mes");
+  const quitar = () => { document.body.classList.remove("print-mes"); window.removeEventListener("afterprint", quitar); };
+  window.addEventListener("afterprint", quitar);
+  try { window.print(); } catch (e) { quitar(); alert("No se pudo abrir la impresión en este dispositivo."); }
+}
+
 function renderResumen() {
   const filled = monthsData.map(calcMonth);
   const sum = (fn) => filled.reduce((acc, r) => r ? acc + fn(r) : acc, 0);
@@ -1863,6 +1963,13 @@ function renderResumen() {
     <div class="section-title">Objetivos en ${cn("ahorro")}</div>
     <div class="card">
       ${renderGoalsSection(saldoSantanderActual)}
+    </div>
+
+    <div class="section-title no-print">Resumen de un mes</div>
+    <div class="card no-print">
+      <div class="field"><label>Mes</label><select id="sel-mes-print">${MONTHS.map((n, i) => `<option value="${i}" ${i === resumenMesSel() ? "selected" : ""}>${n} ${activeYear}</option>`).join("")}</select></div>
+      <button class="btn" id="btn-print-mes" type="button">🖨️ Imprimir / guardar resumen de ${MONTHS[resumenMesSel()]} en PDF</button>
+      <p style="font-size:11px; color:var(--light-gray); margin:6px 0 0; text-align:center;">Incluye lo de Mensual, los gastos del Diario por categoría y la lista completa (con los ⚡ puntuales aparte).</p>
     </div>
 
     <button class="btn no-print" id="btn-print">🖨️ Imprimir / guardar resumen de ${activeYear} en PDF</button>
@@ -2513,6 +2620,11 @@ function attachHandlers() {
   });
   attachResultHandlers();
 
+  const selMesP = document.getElementById("sel-mes-print"), btnMesP = document.getElementById("btn-print-mes");
+  if (selMesP && btnMesP) {
+    selMesP.onchange = () => { resumenMesElegido = Number(selMesP.value); btnMesP.textContent = `🖨️ Imprimir / guardar resumen de ${MONTHS[resumenMesElegido]} en PDF`; };
+    btnMesP.onclick = () => imprimirMes(resumenMesSel());
+  }
   const printBtn = document.getElementById("btn-print");
   if (printBtn) printBtn.onclick = () => { try { window.print(); } catch (e) { alert("No se pudo abrir la impresión en este dispositivo."); } };
   document.querySelectorAll("[data-goal-date]").forEach(inp => {
