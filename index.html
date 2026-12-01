@@ -977,8 +977,8 @@ function construirLibro() {
     Object.values(gastosByYear).forEach(arr => arr.forEach(g => gastosRows.push(g)));
     gastosRows.sort((a, b) => a.fecha.localeCompare(b.fecha));
     const wsGastos = XLSX.utils.json_to_sheet(gastosRows.length
-      ? gastosRows.map(g => ({ "Fecha": g.fecha, "Tipo": esIngreso(g) ? "Ingreso" : "Gasto", "Concepto": g.concepto, "Categoría": catDe(g.cat).n, "Importe": g.importe }))
-      : [{ "Fecha": "", "Tipo": "", "Concepto": "", "Categoría": "", "Importe": "" }]);
+      ? gastosRows.map(g => ({ "Fecha": g.fecha, "Tipo": esIngreso(g) ? "Ingreso" : "Gasto", "Concepto": g.concepto, "Categoría": catDe(g.cat).n, "Importe": g.importe, "Puntual": g.puntual ? "Sí" : "" }))
+      : [{ "Fecha": "", "Tipo": "", "Concepto": "", "Categoría": "", "Importe": "", "Puntual": "" }]);
     XLSX.utils.book_append_sheet(wb, wsGastos, "Gastos diarios");
 
     // --- Hoja Parámetros ---
@@ -2874,7 +2874,7 @@ function sumaPorCat(lista) {
 
 // Categorías con límite propio: lo gastado en el mes frente a su límite.
 function estadoLimites(lista) {
-  const t = sumaPorCat(lista);
+  const t = sumaPorCat(lista.filter(g => !g.puntual));   // lo puntual (⚡) no cuenta para el límite de la categoría
   return getCats().filter(c => c.limite > 0).map(c => {
     const g = t[c.id] || 0;
     return { c, g, limite: c.limite, pct: g / c.limite * 100 };
@@ -3091,8 +3091,8 @@ function renderComparaMes(y, m, lista) {
   const esActual = hoy.getFullYear() === y && hoy.getMonth() === m;
   const dia = esActual ? hoy.getDate() : 31;
   const diaDe = g => Number(g.fecha.slice(8, 10));
-  const actual = lista.filter(g => diaDe(g) <= dia);
-  const previo = gastosDelMes(py, pm).filter(g => diaDe(g) <= dia);
+  const actual = lista.filter(g => diaDe(g) <= dia && !g.puntual);
+  const previo = gastosDelMes(py, pm).filter(g => diaDe(g) <= dia && !g.puntual);
   if (!previo.length) return "";
   const ta = sumaPorCat(actual), tp = sumaPorCat(previo);
   const totA = actual.reduce((a, g) => a + g.importe, 0), totP = previo.reduce((a, g) => a + g.importe, 0);
@@ -3104,7 +3104,7 @@ function renderComparaMes(y, m, lista) {
   const dT = totA - totP;
   const nota = esActual ? `Hasta el día ${dia} de cada mes.` : "Mes completo.";
   return `<div class="section-title">${MONTHS[m]} frente a ${MONTHS[pm]}</div><div class="card">
-    <p style="font-size:11.5px; color:var(--light-gray); margin:0 0 10px;">${nota} Rojo = gastas más que el mes anterior; verde = menos.</p>
+    <p style="font-size:11.5px; color:var(--light-gray); margin:0 0 10px;">${nota} Sin contar los gastos ⚡ puntuales. Rojo = gastas más que el mes anterior; verde = menos.</p>
     <div class="result-row"><span class="label"><strong>Total</strong><span style="display:block; font-size:11px; color:var(--light-gray); font-weight:400;">${euro(totA)} frente a ${euro(totP)}</span></span><span class="value" style="color:${Math.abs(dT) < 1 ? "var(--gray)" : col(dT)}">${Math.abs(dT) < 1 ? "igual" : sg(dT)}</span></div>
     ${filas.map(x => `<div class="result-row"><span class="label">${catDe(x.id).e} ${escapeHtml(catDe(x.id).n)}<span style="display:block; font-size:11px; color:var(--light-gray); font-weight:400;">${euro(x.a)} frente a ${euro(x.p)}</span></span><span class="value" style="color:${col(x.d)}">${sg(x.d)}</span></div>`).join("")}
   </div>`;
@@ -3151,6 +3151,7 @@ function renderGastos() {
   const { y, m } = gastosView;
   const lista = gastosDelMes(y, m);
   const total = lista.reduce((a, g) => a + g.importe, 0);
+  const totalPuntual = lista.filter(g => g.puntual).reduce((a, g) => a + g.importe, 0);
   const editando = gastoEditId ? Object.values(gastosByYear).flat().find(g => g.id === gastoEditId) : null;
   const tipoForm = editando ? (esIngreso(editando) ? "ingreso" : "gasto") : gastoTipo;
   const ingresosMes = ingresosDelMes(y, m);
@@ -3186,6 +3187,7 @@ function renderGastos() {
       <div class="field"><label>Categoría</label>
         <select id="g-cat">${opcionesCatHtml(tipoForm, editando ? editando.cat : (tipoForm === "gasto" ? (gastoUltimaCat || getCats()[0].id) : null))}</select>
       </div>
+      <div class="field" id="g-puntual-field" style="${tipoForm === "ingreso" ? "display:none;" : ""}"><label class="check-row" style="display:flex; gap:8px; align-items:center; font-size:14px;"><input type="checkbox" id="g-puntual" ${editando && editando.puntual ? "checked" : ""}> ⚡ Puntual (no es mi gasto normal)</label></div>
       <button class="btn" id="g-add" type="button">${editando ? "Guardar cambios" : (tipoForm === "ingreso" ? "+ Añadir ingreso" : "+ Añadir gasto")}</button>
       ${editando ? `<button class="btn secondary" id="g-cancel" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button>` : ""}
     </div>
@@ -3193,7 +3195,7 @@ function renderGastos() {
     ${renderAvisosLimites(lista)}
 
     <div class="kpi-grid">
-      <div class="kpi"><div class="big">${euro(total)}</div><div class="lbl">Gastado en ${MONTHS[m]}</div></div>
+      <div class="kpi"><div class="big">${euro(total)}</div><div class="lbl">Gastado en ${MONTHS[m]}</div>${totalPuntual > 0.005 ? `<div style="font-size:11px; color:var(--light-gray); margin-top:4px;">⚡ ${euro(totalPuntual)} puntuales · normal ${euro(total - totalPuntual)}</div>` : ""}</div>
       <div class="kpi"><div class="big">${lista.length}</div><div class="lbl">Gastos apuntados</div></div>
     </div>
 
@@ -3270,7 +3272,7 @@ function renderGastosLista() {
         ${items.slice().sort((a, b) => b.id - a.id).map(g => `
           <div class="g-row">
             <span class="g-emoji">${catDe(g.cat).e}</span>
-            <span class="g-main"><span class="g-name">${escapeHtml(g.concepto)}</span><span class="g-cat">${catDe(g.cat).n}${g.auto ? " · 🔁 automático" : ""}</span></span>
+            <span class="g-main"><span class="g-name">${escapeHtml(g.concepto)}</span><span class="g-cat">${catDe(g.cat).n}${g.auto ? " · 🔁 automático" : ""}${g.puntual ? " · ⚡ puntual" : ""}</span></span>
             <span class="g-amt">${euro(g.importe)}</span>
             <button class="goal-delete g-btn" data-g-edit="${g.id}" aria-label="Editar">✎</button>
             <button class="goal-delete g-btn" data-g-del="${g.id}" aria-label="Borrar">✕</button>
@@ -3477,6 +3479,7 @@ function attachGastosHandlers() {
     document.getElementById("g-titulo").textContent = t === "ingreso" ? "Apuntar un ingreso" : "Apuntar un gasto";
     document.getElementById("g-add").textContent = t === "ingreso" ? "+ Añadir ingreso" : "+ Añadir gasto";
     document.getElementById("g-concepto").placeholder = t === "ingreso" ? "Ej. Bizum de Pedro" : "Ej. McDonald's";
+    document.getElementById("g-puntual-field").style.display = t === "ingreso" ? "none" : "";
     catAnteriorSet();
   };
   if (bG && bI) { bG.onclick = () => aplicarTipo("gasto"); bI.onclick = () => aplicarTipo("ingreso"); }
@@ -3505,6 +3508,7 @@ function attachGastosHandlers() {
     const cat = document.getElementById("g-cat").value;
     if (cat === "__nueva__") { alert("Elige una categoría."); return; }
     const textoEscrito = concepto.value.trim();
+    const esPuntual = !!document.getElementById("g-puntual").checked;
     await esperarCarga();   // si justo se están recargando los datos, esperamos (y ya hemos leído lo escrito)
     const editandoReg = gastoEditId ? Object.values(gastosByYear).flat().find(g => g.id === gastoEditId) : null;
     const esIng = editandoReg ? esIngreso(editandoReg) : gastoTipo === "ingreso";
@@ -3515,6 +3519,7 @@ function attachGastosHandlers() {
     if (!esIng) gastoUltimaCat = cat;
     const nuevo = { id: gastoEditId || Date.now(), fecha, concepto: texto, importe: round2(importe), cat };
     if (esIng) nuevo.tipo = "ingreso";
+    if (esPuntual && !esIng) nuevo.puntual = true;
     if (editandoReg && editandoReg.auto) nuevo.auto = editandoReg.auto;
     const anioNuevo = fecha.slice(0, 4);
     const tocados = new Set([anioNuevo]);
