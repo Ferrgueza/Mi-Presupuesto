@@ -508,6 +508,9 @@ const DEFAULT_PARAMS = {
   mesRodaje: "Abril",
   colchon: 0,       // lo que hay ahora en la cuenta del colchón (a esto se suman los aportes mensuales)
   colchonObjetivo: 0, // objetivo del colchón (opcional; 0 = sin objetivo)
+  efectivoBase: null,  // efectivo que tenías al empezar a usar la cartera de efectivo (null = aún sin fijar)
+  efectivoMov: [],     // [{id, fecha, tipo: "saco"|"meto"|"entra"|"ajuste", importe, motivo}]
+  usaEfectivo: true,   // false = no llevo cuenta del efectivo
   colchonMov: [],   // movimientos del colchón: [{id, fecha, importe (− sacas, + metes), motivo, ajuste?}]
   saldoSantander: 0,
   saldoTradeRepublic: 0,
@@ -994,8 +997,8 @@ function construirLibro() {
     Object.values(gastosByYear).forEach(arr => arr.forEach(g => gastosRows.push(g)));
     gastosRows.sort((a, b) => a.fecha.localeCompare(b.fecha));
     const wsGastos = XLSX.utils.json_to_sheet(gastosRows.length
-      ? gastosRows.map(g => ({ "Fecha": g.fecha, "Tipo": esIngreso(g) ? "Ingreso" : "Gasto", "Concepto": g.concepto, "Categoría": catDe(g.cat).n, "Importe": g.importe, "Puntual": g.puntual ? "Sí" : "" }))
-      : [{ "Fecha": "", "Tipo": "", "Concepto": "", "Categoría": "", "Importe": "", "Puntual": "" }]);
+      ? gastosRows.map(g => ({ "Fecha": g.fecha, "Tipo": esIngreso(g) ? "Ingreso" : "Gasto", "Concepto": g.concepto, "Categoría": catDe(g.cat).n, "Importe": g.importe, "Puntual": g.puntual ? "Sí" : "", "Efectivo": g.efectivo ? "Sí" : "" }))
+      : [{ "Fecha": "", "Tipo": "", "Concepto": "", "Categoría": "", "Importe": "", "Puntual": "", "Efectivo": "" }]);
     XLSX.utils.book_append_sheet(wb, wsGastos, "Gastos diarios");
 
     // --- Hoja Parámetros ---
@@ -1027,6 +1030,10 @@ function construirLibro() {
     XLSX.utils.book_append_sheet(wb, wsGoals, "Objetivos");
 
     // --- Hoja Movimientos del colchón ---
+    if (usaEfectivo() && (params.efectivoBase !== null && params.efectivoBase !== undefined || (params.efectivoMov || []).length)) {
+      const efRows = [{ "Fecha": "", "Tipo": "Efectivo inicial", "Importe": Number(params.efectivoBase) || 0, "Nota": "" }, ...(params.efectivoMov || []).slice().sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "")).map(x => ({ "Fecha": x.fecha, "Tipo": { saco: "Saqué del cajero", meto: "Metí en la cuenta", entra: "Me dieron en mano", ajuste: "Ajuste al cuadrar" }[x.tipo] || x.tipo, "Importe": x.importe, "Nota": x.motivo || "" }))];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(efRows), "Efectivo");
+    }
     if (usaCol() && (params.colchonMov || []).length) {
       const movRows = params.colchonMov.slice().sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "")).map(x => ({ "Fecha": x.fecha, "Tipo": x.importe < 0 ? "Saco" : "Meto", "Importe": x.importe, "Motivo": x.motivo || (x.ajuste ? "Sin detallar (ajuste al cuadrar)" : "") }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(movRows), "Movimientos colchón");
@@ -1280,14 +1287,17 @@ function calcMonth(mData) {
   // la diferencia con lo esperado se cuenta como gasto (o sobrante) de ocio «sin detallar». Así a ahorro pasa justo lo que hay.
   const ajusteSantanderBase = -ajusteOcio - ajusteGasolina - ajusteCompra;   // lo que debería quedar en la cuenta del día a día
   const saldoRealFinal = (mData.saldoRealFinal === null || mData.saldoRealFinal === undefined || mData.saldoRealFinal === "") ? null : Number(mData.saldoRealFinal);
-  const cuadre = saldoRealFinal === null || isNaN(saldoRealFinal) ? 0 : round2(ajusteSantanderBase - saldoRealFinal);   // + = gastaste de más · − = te sobra
+  const hayCuadre = !(saldoRealFinal === null || isNaN(saldoRealFinal));
+  // Efectivo: lo sacado del cajero y no gastado ya no está en la cuenta pero tampoco es un gasto; lo gastado en efectivo no salió de la cuenta.
+  const flotEfectivo = hayCuadre && usaEfectivo() ? efectivoFlotanteMes(mData) : 0;
+  const cuadre = !hayCuadre ? 0 : round2(ajusteSantanderBase - saldoRealFinal - flotEfectivo);   // + = gastaste de más · − = te sobra
   const ocioRealGastado = ocioPresupuestado + ajusteOcio + cuadre;
-  const ajusteSantander = ajusteSantanderBase - cuadre;
+  const ajusteSantander = ajusteSantanderBase - cuadre - flotEfectivo;
 
   const totalSantander = ahorroFijo + extraSantander + ajusteSantander - excSant;
   const totalTradeRepublic = inversion;
   const totalColchon = colchon;
-  const totalING = fijosEsencialesReal + subsPelu + fijosPers + ocasional + ocioRealGastado + excING;
+  const totalING = fijosEsencialesReal + subsPelu + fijosPers + ocasional + ocioRealGastado + excING + flotEfectivo;
 
   const comprobacion = (salario + ingresosExtra) - (totalSantander + totalTradeRepublic + totalColchon + totalING) - excSant; // lo cargado directo a ahorro sale de ahí, no de la nómina
 
@@ -1296,7 +1306,7 @@ function calcMonth(mData) {
     gastoRealGasolina, ajusteGasolina, gastoRealCompra, ajusteCompra, ingresosExtra, ingresosManual, ingresosDiarioMes, gastoExcepcional, excING, excSant,
     gastoExcepcionalNota, gastosExcepcionales: listaExc,
     totalFijosOcasional, ocioPresupuestado, extraSantander, ajuste: ajusteOcio,
-    ocioRealGastado, ajusteSantander, ajusteSantanderBase, saldoRealFinal, cuadre, totalSantander, totalTradeRepublic, totalColchon,
+    ocioRealGastado, ajusteSantander, ajusteSantanderBase, saldoRealFinal, cuadre, flotEfectivo, totalSantander, totalTradeRepublic, totalColchon,
     totalING, comprobacion,
   };
 }
@@ -1377,6 +1387,7 @@ function cuadreInfoHtml(mData) {
   const ahorro = escapeHtml(cn("ahorro")), diario = escapeHtml(cn("diario"));
   let t = `Según la app te deberían quedar <strong>${euro(r.ajusteSantanderBase)}</strong> en ${diario} para pasar a ${ahorro}.`;
   if (r.saldoRealFinal === null || isNaN(r.saldoRealFinal)) return `<div style="font-size:12px; color:var(--gray); margin-top:6px;">${t}</div>`;
+  if (Math.abs(r.flotEfectivo) >= 0.005) t += ` 💶 Este mes ${r.flotEfectivo > 0 ? `sacaste ${euro(r.flotEfectivo)} de efectivo más de lo que gastaste en efectivo (está en tu cartera, no en la cuenta)` : `has gastado ${euro(-r.flotEfectivo)} de efectivo que ya tenías`}: ya lo tengo en cuenta, escribe aquí solo lo que hay en ${diario}.`;
   if (Math.abs(r.cuadre) < 0.005) t += ` <strong style="color:var(--teal);">✓ Cuadra.</strong>`;
   else if (r.cuadre > 0) t += ` Tienes <strong style="color:var(--red);">${euro(r.cuadre)} menos</strong>: se cuenta como gasto de ocio sin detallar (suma a «Ocio real gastado»). A ${ahorro} pasan ${euro(r.totalSantander)} en total.`;
   else t += ` Tienes <strong style="color:var(--teal);">${euro(-r.cuadre)} más</strong>: se cuenta como ocio que no gastaste. A ${ahorro} pasan ${euro(r.totalSantander)} en total.`;
@@ -1577,6 +1588,115 @@ function renderComparisonRow(r) {
   const arrow = delta > 0 ? "▲" : "▼";
   const word = delta > 0 ? "más" : "menos";
   return `<div class="compare-row ${cls}">${arrow} ${euro(Math.abs(delta))} ${word} a ${cn("ahorro")} que en ${prevLabel}</div>`;
+}
+
+// ---------- Efectivo (cartera) ----------
+// saco = del cajero a la cartera (la cuenta pierde, la cartera gana) · meto = de la cartera a la cuenta
+// entra = te dan dinero en mano (no pasa por el banco) · ajuste = cuadre con el efectivo real (importe con signo)
+const usaEfectivo = () => !(typeof params !== "undefined" && params && params.usaEfectivo === false);
+function gastosEnEfectivo(prefijo) {
+  return Object.values(gastosByYear).flat().filter(g => !esIngreso(g) && g.efectivo && (!prefijo || g.fecha.startsWith(prefijo)));
+}
+function movEfectivoEntre(desde, hasta, tipo) {   // desde excluida, hasta incluida
+  return round2((params.efectivoMov || []).filter(x => x.tipo === tipo && x.fecha > desde && x.fecha <= hasta).reduce((a, x) => a + (Number(x.importe) || 0), 0));
+}
+function saldoEfectivo() {
+  let s = Number(params.efectivoBase) || 0;
+  (params.efectivoMov || []).forEach(x => { const i = Number(x.importe) || 0; s += x.tipo === "meto" ? -i : i; });
+  s -= gastosEnEfectivo().reduce((a, g) => a + (Number(g.importe) || 0), 0);
+  return round2(s);
+}
+// Efectivo sacado del banco este mes y todavía sin gastar (si es negativo, gastaste efectivo de meses anteriores).
+function efectivoFlotanteMes(mData) {
+  if (!mData || typeof gastosByYear === "undefined") return 0;
+  const y = yearOf(mData), k = y + "-" + String(MONTHS.indexOf(mData.mes) + 1).padStart(2, "0");
+  const suma = tipo => (params.efectivoMov || []).filter(x => x.tipo === tipo && (x.fecha || "").startsWith(k)).reduce((a, x) => a + (Number(x.importe) || 0), 0);
+  return round2(suma("saco") - suma("meto") - gastosEnEfectivo(k).reduce((a, g) => a + (Number(g.importe) || 0), 0));
+}
+let efModo = null, efEditId = null;   // null | "mov" | "cuadrar"
+const EF_TIPOS = { saco: "Saqué del cajero (de la cuenta a la cartera)", meto: "Metí efectivo en la cuenta", entra: "Me dieron dinero en mano" };
+function renderEfectivoCard() {
+  if (!usaEfectivo()) return "";
+  const nombreCta = escapeHtml(cn("diario"));
+  if (params.efectivoBase === null || params.efectivoBase === undefined) {
+    return `<div class="section-title">💶 Efectivo</div><div class="card" id="ef-card">
+      <p style="font-size:12.5px; color:var(--gray); margin:0 0 10px;">Aquí llevas la cartera de efectivo: lo que sacas del cajero, lo que te dan en mano y lo que pagas en efectivo (marcando «💶 En efectivo» al apuntar el gasto). Esos gastos no se descuentan de ${nombreCta}.</p>
+      <div class="field"><label>¿Cuánto efectivo tienes ahora? (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="ef-base" placeholder="Ej. 40 (si no tienes, 0)"></div>
+      <button class="btn" id="ef-base-ok" type="button">Empezar con este efectivo</button></div>`;
+  }
+  const lista = (params.efectivoMov || []).slice().sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || b.id - a.id);
+  const saldo = saldoEfectivo();
+  let form = "";
+  if (efModo === "mov") {
+    const ed = efEditId ? lista.find(x => x.id === efEditId) : null;
+    form = `<div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <div class="field"><label>¿Qué ha pasado?</label><select id="ef-tipo">${Object.keys(EF_TIPOS).map(k => `<option value="${k}" ${ed && ed.tipo === k ? "selected" : ""}>${EF_TIPOS[k]}</option>`).join("")}</select></div>
+      <div class="two-col">
+        <div class="field"><label>Importe (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="ef-importe" value="${ed ? String(Math.abs(ed.importe)).replace(".", ",") : ""}" placeholder="Ej. 50"></div>
+        <div class="field"><label>Fecha</label><input type="date" class="signed-input" id="ef-fecha" value="${ed ? ed.fecha : hoyISO()}"></div>
+      </div>
+      <div class="field"><label>Nota (opcional)</label><input type="text" id="ef-motivo" value="${ed ? escapeHtml(ed.motivo || "") : ""}" placeholder="Ej. Cajero del súper, me lo dio Marta…"></div>
+      <div style="display:flex; gap:8px;"><button class="btn" id="ef-guardar" type="button">${ed ? "Guardar cambios" : "Apuntar movimiento"}</button><button class="btn secondary" id="ef-cancelar" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button></div>
+    </div>`;
+  } else if (efModo === "cuadrar") {
+    form = `<div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <p style="font-size:12.5px; color:var(--gray); margin:0 0 8px;">Cuenta el efectivo que tienes de verdad. Si no coincide con <strong>${euro(saldo)}</strong>, la app apunta un ajuste «sin detallar» por la diferencia.</p>
+      <div class="field"><label>Efectivo que tengo ahora (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="ef-real" placeholder="Ej. 35"></div>
+      <div style="display:flex; gap:8px;"><button class="btn" id="ef-cuadrar-ok" type="button">Cuadrar</button><button class="btn secondary" id="ef-cancelar" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button></div>
+    </div>`;
+  }
+  const botones = efModo ? "" : `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;"><button class="btn small" id="ef-nuevo" type="button">➕ Apuntar movimiento</button><button class="btn small secondary" id="ef-cuadrar" type="button" style="color:var(--fg); border-color:var(--border);">🎯 Cuadrar con mi efectivo</button></div>`;
+  const gastado = gastosEnEfectivo().reduce((a, g) => a + (Number(g.importe) || 0), 0);
+  const filas = lista.length ? `<div style="margin-top:12px; font-size:12px; color:var(--gray); font-weight:600;">Movimientos de efectivo</div>` + lista.slice(0, 12).map(x => {
+    const sg = x.tipo === "meto" ? -(Number(x.importe) || 0) : (Number(x.importe) || 0);
+    const et = x.tipo === "saco" ? "Del cajero" : x.tipo === "meto" ? "Metido en la cuenta" : x.tipo === "entra" ? "Dado en mano" : "Ajuste al cuadrar";
+    return `<div class="result-row"><span class="label">${escapeHtml(x.motivo || et)}<span style="display:block; font-size:11px; color:var(--light-gray); font-weight:400;">${x.fecha ? fechaBonita(x.fecha).split(",").slice(-1)[0].trim() + " " + x.fecha.slice(0, 4) : ""}${x.motivo ? " · " + et : ""}</span></span><span class="value" style="color:${sg < 0 ? "var(--red)" : "var(--teal)"}">${sg > 0 ? "+" : ""}${euro(sg)}</span>${x.tipo === "ajuste" ? "" : `<button class="goal-delete g-btn" data-ef-edit="${x.id}" aria-label="Editar">✎</button>`}<button class="goal-delete g-btn" data-ef-del="${x.id}" aria-label="Borrar">✕</button></div>`;
+  }).join("") + (lista.length > 12 ? `<div style="font-size:11px; color:var(--light-gray); margin-top:4px;">Se muestran los 12 últimos.</div>` : "") : "";
+  return `<div class="section-title">💶 Efectivo</div><div class="card" id="ef-card">
+    <div class="result-row"><span class="label">Tienes en efectivo</span><span class="value" style="color:${saldo < 0 ? "var(--red)" : "var(--fg)"}">${euro(saldo)}</span></div>
+    ${saldo < -0.005 ? `<div class="warn-banner" style="margin-top:8px;">Te sale en negativo: falta apuntar algún retiro del cajero o dinero que te dieron. Apúntalo en «Apuntar movimiento».</div>` : ""}
+    <p style="font-size:11.5px; color:var(--gray); margin:8px 0 0;">Empezaste con ${euro(Number(params.efectivoBase) || 0)}; llevas ${euro(gastado)} gastados en efectivo en el Diario. Los gastos en efectivo no se restan de ${nombreCta}; lo que sacas del cajero sí.</p>
+    ${botones}${form}${filas}</div>`;
+}
+function bindEfectivo() {
+  const $ = id => document.getElementById(id);
+  const ok0 = $("ef-base-ok");
+  if (ok0) ok0.onclick = () => {
+    const t = $("ef-base").value.trim(), v = parseNum(t);
+    if (!t || isNaN(v)) { alert("Escribe cuánto efectivo tienes (si nada, 0)."); return; }
+    params.efectivoBase = round2(v); saveParams(); render(); showToast("Efectivo iniciado");
+  };
+  const nuevo = $("ef-nuevo"); if (nuevo) nuevo.onclick = () => { efModo = "mov"; efEditId = null; render(); };
+  const cuad = $("ef-cuadrar"); if (cuad) cuad.onclick = () => { efModo = "cuadrar"; efEditId = null; render(); };
+  const canc = $("ef-cancelar"); if (canc) canc.onclick = () => { efModo = null; efEditId = null; render(); };
+  document.querySelectorAll("[data-ef-edit]").forEach(b => b.onclick = () => { efModo = "mov"; efEditId = Number(b.dataset.efEdit); render(); const c = $("ef-card"); if (c && c.scrollIntoView) c.scrollIntoView({ block: "center" }); });
+  document.querySelectorAll("[data-ef-del]").forEach(b => b.onclick = () => {
+    const id = Number(b.dataset.efDel), x = (params.efectivoMov || []).find(m => m.id === id);
+    if (!x || !confirm(`¿Borrar este movimiento (${euro(x.importe)}${x.motivo ? " · " + x.motivo : ""})? El efectivo y la comprobación de la cuenta volverán a contarlo.`)) return;
+    params.efectivoMov = params.efectivoMov.filter(m => m.id !== id);
+    if (efEditId === id) { efModo = null; efEditId = null; }
+    saveParams(); render();
+  });
+  const guardar = $("ef-guardar");
+  if (guardar) guardar.onclick = () => {
+    const imp = parseNum($("ef-importe").value), fecha = $("ef-fecha").value, motivo = $("ef-motivo").value.trim(), tipo = $("ef-tipo").value;
+    if (!(imp > 0)) { alert("Escribe un importe mayor que 0."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { alert("Elige una fecha."); return; }
+    const importe = round2(imp);
+    if (efEditId) params.efectivoMov = (params.efectivoMov || []).map(m => m.id === efEditId ? { ...m, fecha, tipo, importe, motivo } : m);
+    else params.efectivoMov = [...(params.efectivoMov || []), { id: Date.now(), fecha, tipo, importe, motivo }];
+    efModo = null; efEditId = null; saveParams(); render(); showToast("Movimiento apuntado");
+  };
+  const okc = $("ef-cuadrar-ok");
+  if (okc) okc.onclick = () => {
+    const t = $("ef-real").value.trim(), real = parseNum(t);
+    if (!t || isNaN(real)) { alert("Escribe el efectivo que tienes."); return; }
+    const diff = round2(real - saldoEfectivo());
+    if (Math.abs(diff) < 0.005) { efModo = null; render(); showToast("Ya cuadra ✓"); return; }
+    if (!confirm(`La app calcula ${euro(saldoEfectivo())} y tú tienes ${euro(real)}. Se apuntará un ajuste de ${diff > 0 ? "+" : ""}${euro(diff)} «sin detallar». ¿Continuar?`)) return;
+    params.efectivoMov = [...(params.efectivoMov || []), { id: Date.now(), fecha: hoyISO(), tipo: "ajuste", importe: diff, motivo: "" }];
+    efModo = null; saveParams(); render(); showToast("Efectivo cuadrado");
+  };
 }
 
 // ---------- Comprobar el saldo real de la cuenta de ahorro ----------
@@ -1857,7 +1977,7 @@ function htmlResumenMes(i) {
 
   const puntuales = lista.filter(g => g.puntual);
   const punHtml = puntuales.length ? `<h3>⚡ Gastos puntuales (no son gasto normal)</h3><table>${puntuales.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)} <span class="sec">· ${escapeHtml(catDe(g.cat).n)}</span></td><td class="n">${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
-  const todos = lista.length ? `<h3>Todos los gastos del Diario</h3><table>${lista.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)}${g.puntual ? " ⚡" : ""} <span class="sec">· ${escapeHtml(catDe(g.cat).n)}</span></td><td class="n">${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
+  const todos = lista.length ? `<h3>Todos los gastos del Diario</h3><table>${lista.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)}${g.puntual ? " ⚡" : ""}${g.efectivo ? " 💶" : ""} <span class="sec">· ${escapeHtml(catDe(g.cat).n)}</span></td><td class="n">${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
   const ing = ingresosDelMes(y, i);
   const ingHtml = ing.length ? `<h3>Ingresos apuntados en el Diario</h3><table>${ing.map(g => `<tr><td>${g.fecha.slice(8, 10)}/${g.fecha.slice(5, 7)}</td><td>${escapeHtml(g.concepto)}</td><td class="n">+${euro(g.importe)}</td></tr>`).join("")}</table>` : "";
   return `<h2>Resumen de ${MONTHS[i]} ${y}</h2>
@@ -2320,6 +2440,7 @@ function renderAjustes() {
       <div class="field"><label>Cuenta de ahorro</label><input type="text" class="signed-input" id="c-ahorro" maxlength="30" placeholder="${CUENTAS_DEF.ahorro}" value="${escapeHtml((p.cuentas && p.cuentas.ahorro) || "")}"></div>
       <label class="check-row" style="display:flex; gap:8px; align-items:center; margin:6px 0 10px; font-size:14px;"><input type="checkbox" id="c-usa-col" ${usaCol() ? "checked" : ""}> Tengo una cuenta de colchón</label>
       ${usaCol() ? `<div class="field"><label>Cuenta del colchón <span class="hint">Distinta de la de ahorro: aquí está tu colchón de seguridad</span></label><input type="text" class="signed-input" id="c-colchon" maxlength="30" placeholder="${CUENTAS_DEF.colchon}" value="${escapeHtml((p.cuentas && p.cuentas.colchon) || "")}"></div>` : ""}
+      <label class="check-row" style="display:flex; gap:8px; align-items:center; margin:6px 0 10px; font-size:14px;"><input type="checkbox" id="c-usa-ef" ${usaEfectivo() ? "checked" : ""}> Llevo la cuenta del efectivo (cartera)</label>
       <label class="check-row" style="display:flex; gap:8px; align-items:center; margin:6px 0 10px; font-size:14px;"><input type="checkbox" id="c-usa-inv" ${usaInv() ? "checked" : ""}> Tengo una cuenta de inversión</label>
       ${usaInv() ? `<div class="field"><label>Cuenta de inversión</label><input type="text" class="signed-input" id="c-inversion" maxlength="30" placeholder="${CUENTAS_DEF.inversion}" value="${escapeHtml((p.cuentas && p.cuentas.inversion) || "")}"></div>` : `<p style="font-size:12px; color:var(--light-gray); margin:0;">Sin cuenta de inversión: no aparece en ningún sitio y la inversión automática cuenta como 0.</p>`}
     </div>
@@ -2744,6 +2865,8 @@ function attachHandlers() {
   if (chkDia) chkDia.onchange = () => { params.abrirEnDiario = chkDia.checked; saveParams(); };
   const chkCol = document.getElementById("c-usa-col");
   if (chkCol) chkCol.onchange = () => { params.usaColchon = chkCol.checked; saveParams(); render(); };
+  const chkEf = document.getElementById("c-usa-ef");
+  if (chkEf) chkEf.onchange = () => { params.usaEfectivo = chkEf.checked; saveParams(); render(); };
   const chkInv = document.getElementById("c-usa-inv");
   if (chkInv) chkInv.onchange = () => { params.usaInversion = chkInv.checked; saveParams(); render(); };
 
@@ -3097,13 +3220,15 @@ async function generarSubsDiario() {
 // ---------- Comprobar saldo de la cuenta del día a día (Diario) ----------
 let compINGres = null;
 function movimientosING(desde, hasta) {
-  let gastos = 0, nGastos = 0, ingresos = 0;
+  let gastos = 0, nGastos = 0, ingresos = 0, efGastos = 0, nEf = 0;
   Object.values(gastosByYear).flat().forEach(g => {
     if (!(g.fecha > desde && g.fecha <= hasta)) return;
     if (esIngreso(g)) ingresos += Number(g.importe) || 0;
+    else if (g.efectivo && usaEfectivo()) { efGastos += Number(g.importe) || 0; nEf++; }   // pagado en efectivo: no sale de la cuenta
     else { gastos += Number(g.importe) || 0; nGastos++; }
   });
-  return { gastos: round2(gastos), nGastos, ingresos: round2(ingresos) };
+  const sacado = usaEfectivo() ? movEfectivoEntre(desde, hasta, "saco") : 0, metido = usaEfectivo() ? movEfectivoEntre(desde, hasta, "meto") : 0;
+  return { gastos: round2(gastos), nGastos, ingresos: round2(ingresos), efGastos: round2(efGastos), nEf, sacado, metido };
 }
 // Suscripciones que ya se han cobrado entre dos fechas (desde excluida, hasta incluida): para rellenar «Otros pagos».
 function subsCobradasEntre(desde, hasta) {
@@ -3147,14 +3272,14 @@ function renderComprobarING() {
       ? `Tienes ${euro(r.diff)} MÁS de lo esperado. Puede ser un ingreso que no apuntaste o una transferencia que no pusiste en «Pasado a ${nombre}».`
       : `Tienes ${euro(-r.diff)} MENOS de lo esperado. Puede ser un gasto sin apuntar en el Diario (o un pago que no pusiste en «Otros pagos»).`;
     res = `<div class="${ok ? "ok-banner" : "warn-banner"}" style="margin-top:12px;"><strong>${msg}</strong>
-      <div style="font-size:12px; margin-top:4px;">Esperado ${euro(r.esperado)} = ${euro(r.saldo)} de partida${r.entradas ? ` + ${euro(r.entradas)} pasados` : ""}${r.ingresos ? ` + ${euro(r.ingresos)} ingresos` : ""} − ${euro(r.gastos)} del Diario${r.otros ? ` − ${euro(r.otros)} otros pagos` : ""} · Real ${euro(r.real)}</div>
+      <div style="font-size:12px; margin-top:4px;">Esperado ${euro(r.esperado)} = ${euro(r.saldo)} de partida${r.entradas ? ` + ${euro(r.entradas)} pasados` : ""}${r.ingresos ? ` + ${euro(r.ingresos)} ingresos` : ""}${r.metido ? ` + ${euro(r.metido)} metidos desde el efectivo` : ""} − ${euro(r.gastos)} del Diario${r.sacado ? ` − ${euro(r.sacado)} sacados del cajero` : ""}${r.otros ? ` − ${euro(r.otros)} otros pagos` : ""} · Real ${euro(r.real)}</div>
       <button type="button" class="chip" id="ci-nuevo" style="background:#fff; margin-top:8px;">Empezar de nuevo desde hoy con ${euro(r.real)}</button>
       <div style="font-size:11px; margin-top:4px;">Así la próxima comprobación parte de este saldo real.</div></div>`;
   }
   return `
     <div class="section-title">Comprobar saldo de ${nombre}</div>
     <div class="card">
-      <p style="font-size:12.5px; color:var(--gray); margin:0 0 8px;">Punto de partida: <strong>${euro(a.saldo)}</strong> el ${fechaBonita(a.fecha).split(",").slice(-1)[0].trim()}. Desde el día siguiente llevas <strong>${euro(mv.gastos)}</strong> en ${mv.nGastos} gastos del Diario${mv.ingresos ? ` y ${euro(mv.ingresos)} de ingresos apuntados` : ""}.</p>
+      <p style="font-size:12.5px; color:var(--gray); margin:0 0 8px;">Punto de partida: <strong>${euro(a.saldo)}</strong> el ${fechaBonita(a.fecha).split(",").slice(-1)[0].trim()}. Desde el día siguiente llevas <strong>${euro(mv.gastos)}</strong> en ${mv.nGastos} gastos del Diario${mv.ingresos ? ` y ${euro(mv.ingresos)} de ingresos apuntados` : ""}.${mv.nEf ? ` Aparte, ${euro(mv.efGastos)} en ${mv.nEf} gasto${mv.nEf === 1 ? "" : "s"} en efectivo (no salen de ${nombre}).` : ""}${mv.sacado ? ` Has sacado ${euro(mv.sacado)} del cajero.` : ""}${mv.metido ? ` Has metido ${euro(mv.metido)} en la cuenta.` : ""}</p>
       <div class="two-col">
         <div class="field"><label>Pasado a ${nombre} desde entonces (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="ci-entradas" placeholder="Ej. 600"></div>
         <div class="field"><label>Otros pagos sin apuntar (€)</label><input type="text" class="signed-input" inputmode="decimal" autocomplete="off" id="ci-otros" placeholder="Ej. 300"${subsAuto.total ? ` value="${String(subsAuto.total).replace(".", ",")}"` : ""}></div>
@@ -3182,8 +3307,8 @@ function bindComprobarING() {
     const real = parseNum(realTxt), entradas = num("ci-entradas"), otros = num("ci-otros");
     if (!realTxt || isNaN(real) || isNaN(entradas) || isNaN(otros)) { alert("Escribe el saldo real que ves en el banco (y números válidos en el resto)."); return; }
     const a = params.compING, mv = movimientosING(a.fecha, hoyISO());
-    const esperado = round2(a.saldo + entradas + mv.ingresos - mv.gastos - otros);
-    compINGres = { real: round2(real), esperado, diff: round2(real - esperado), saldo: a.saldo, entradas: round2(entradas), ingresos: mv.ingresos, gastos: mv.gastos, otros: round2(otros) };
+    const esperado = round2(a.saldo + entradas + mv.ingresos + mv.metido - mv.gastos - mv.sacado - otros);
+    compINGres = { real: round2(real), esperado, diff: round2(real - esperado), saldo: a.saldo, entradas: round2(entradas), ingresos: mv.ingresos, gastos: mv.gastos, otros: round2(otros), sacado: mv.sacado, metido: mv.metido };
     params.compINGhist = [...(params.compINGhist || []), { fecha: hoyISO(), real: compINGres.real, esperado }].slice(-24);
     saveParams(); render();
   };
@@ -3299,7 +3424,7 @@ function renderGastos() {
       <div class="field"><label>Categoría</label>
         <select id="g-cat">${opcionesCatHtml(tipoForm, editando ? editando.cat : (tipoForm === "gasto" ? (gastoUltimaCat || getCats()[0].id) : null))}</select>
       </div>
-      <div class="field" id="g-puntual-field" style="${tipoForm === "ingreso" ? "display:none;" : ""}"><label class="check-row" style="display:flex; gap:8px; align-items:center; font-size:14px;"><input type="checkbox" id="g-puntual" ${editando && editando.puntual ? "checked" : ""}> ⚡ Puntual (no es mi gasto normal)</label></div>
+      <div class="field" id="g-puntual-field" style="${tipoForm === "ingreso" ? "display:none;" : ""}"><label class="check-row" style="display:flex; gap:8px; align-items:center; font-size:14px;"><input type="checkbox" id="g-puntual" ${editando && editando.puntual ? "checked" : ""}> ⚡ Puntual (no es mi gasto normal)</label>${usaEfectivo() ? `<label class="check-row" style="display:flex; gap:8px; align-items:center; font-size:14px; margin-top:8px;"><input type="checkbox" id="g-efectivo" ${editando && editando.efectivo ? "checked" : ""}> 💶 Pagado en efectivo (no sale de ${escapeHtml(cn("diario"))})</label>` : ""}</div>
       <button class="btn" id="g-add" type="button">${editando ? "Guardar cambios" : (tipoForm === "ingreso" ? "+ Añadir ingreso" : "+ Añadir gasto")}</button>
       ${editando ? `<button class="btn secondary" id="g-cancel" type="button" style="color:var(--fg); border-color:var(--border);">Cancelar</button>` : ""}
     </div>
@@ -3313,6 +3438,7 @@ function renderGastos() {
 
     ${renderComoVas(y, m, lista)}
     ${renderComparaMes(y, m, lista)}
+    ${renderEfectivoCard()}
     ${renderComprobarING()}
 
     ${cats.length ? `<div class="section-title">Por categoría <span style="font-weight:400; text-transform:none; letter-spacing:0; color:var(--light-gray); font-size:11px;">· toca una para ver sus gastos</span></div><div class="card">${cats.map(c => `
@@ -3384,7 +3510,7 @@ function renderGastosLista() {
         ${items.slice().sort((a, b) => b.id - a.id).map(g => `
           <div class="g-row">
             <span class="g-emoji">${catDe(g.cat).e}</span>
-            <span class="g-main"><span class="g-name">${escapeHtml(g.concepto)}</span><span class="g-cat">${catDe(g.cat).n}${g.auto ? " · 🔁 automático" : ""}${g.puntual ? " · ⚡ puntual" : ""}</span></span>
+            <span class="g-main"><span class="g-name">${escapeHtml(g.concepto)}</span><span class="g-cat">${catDe(g.cat).n}${g.auto ? " · 🔁 automático" : ""}${g.puntual ? " · ⚡ puntual" : ""}${g.efectivo ? " · 💶 efectivo" : ""}</span></span>
             <span class="g-amt">${euro(g.importe)}</span>
             <button class="goal-delete g-btn" data-g-edit="${g.id}" aria-label="Editar">✎</button>
             <button class="goal-delete g-btn" data-g-del="${g.id}" aria-label="Borrar">✕</button>
@@ -3567,6 +3693,7 @@ async function importarGastosArchivo(file) {
 
 function attachGastosHandlers() {
   bindComprobarING();
+  bindEfectivo();
   const go = d => {
     let { y, m } = gastosView; m += d;
     if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
@@ -3621,6 +3748,7 @@ function attachGastosHandlers() {
     if (cat === "__nueva__") { alert("Elige una categoría."); return; }
     const textoEscrito = concepto.value.trim();
     const esPuntual = !!document.getElementById("g-puntual").checked;
+    const chkEf = document.getElementById("g-efectivo"), esEfectivo = !!(chkEf && chkEf.checked);
     await esperarCarga();   // si justo se están recargando los datos, esperamos (y ya hemos leído lo escrito)
     const editandoReg = gastoEditId ? Object.values(gastosByYear).flat().find(g => g.id === gastoEditId) : null;
     const esIng = editandoReg ? esIngreso(editandoReg) : gastoTipo === "ingreso";
@@ -3632,6 +3760,7 @@ function attachGastosHandlers() {
     const nuevo = { id: gastoEditId || Date.now(), fecha, concepto: texto, importe: round2(importe), cat };
     if (esIng) nuevo.tipo = "ingreso";
     if (esPuntual && !esIng) nuevo.puntual = true;
+    if (esEfectivo && !esIng) nuevo.efectivo = true;
     if (editandoReg && editandoReg.auto) nuevo.auto = editandoReg.auto;
     const anioNuevo = fecha.slice(0, 4);
     const tocados = new Set([anioNuevo]);
