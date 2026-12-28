@@ -133,7 +133,7 @@
   header{
     background:var(--navy);
     color:#fff;
-    padding:22px 20px 18px;
+    padding:calc(22px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) 18px calc(20px + env(safe-area-inset-left, 0px));
     position:sticky;
     top:0;
     z-index:20;
@@ -359,6 +359,58 @@
   }
   #auth-error{font-size:12.5px; color:var(--red); margin-top:10px; display:none;}
   #auth-loading{font-size:12.5px; color:var(--light-gray); margin-top:10px;}
+
+  /* ===== Retoques estéticos (v. de prueba) ===== */
+  body{font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;}
+  header{transition:padding .18s ease; box-shadow:0 1px 0 rgba(255,255,255,.06), 0 4px 14px rgba(20,26,71,.18);}
+  header h1{transition:font-size .18s ease; letter-spacing:-.01em;}
+  header p{transition:opacity .15s ease, max-height .18s ease, margin .18s ease; max-height:24px; overflow:hidden;}
+  header.compact{padding-top:calc(8px + env(safe-area-inset-top, 0px)); padding-bottom:8px;}
+  header.compact h1{font-size:17px;}
+  header.compact p{opacity:0; max-height:0; margin:0;}
+  .card{box-shadow:0 1px 2px rgba(30,39,97,.05), 0 4px 14px rgba(30,39,97,.05); border-radius:16px;}
+  :root[data-dark="1"] .card{box-shadow:0 1px 2px rgba(0,0,0,.35);}
+  .btn, .month-pill, .year-switch button, nav.tabbar button, .sign-btn, .g-btn, .goal-delete{transition:transform .08s ease, background-color .15s ease, opacity .15s ease; -webkit-tap-highlight-color:transparent;}
+  .btn:active, .month-pill:active, .year-switch button:active, .sign-btn:active, .g-btn:active{transform:scale(.96);}
+  nav.tabbar{box-shadow:0 -4px 16px rgba(20,26,71,.07);}
+  nav.tabbar button .ic{display:flex; align-items:center; justify-content:center; height:22px;}
+  nav.tabbar button .ic svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+  nav.tabbar button.active .ic{color:var(--gold);}
+  :root[data-dark="1"]{--teal:#3FCDB8; --red:#FF7F6E;}
+  .g-amt, .result-row .value, .cat-head .cat-val{font-weight:700;}
+
+  /* ===== Retoques estéticos 2 (v. de prueba) ===== */
+  :root{--input-bg:#FAFBFE;}
+  input[type=number], .field input[type=text], select, textarea, input.signed-input{background:var(--input-bg);}
+  header h1{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; font-weight:800; letter-spacing:-.02em;}
+  .auth-card h1{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; font-weight:800; letter-spacing:-.02em;}
+  .month-pill.filled:not(.active){border-color:var(--border); color:var(--fg); position:relative; padding-right:20px;}
+  .month-pill.filled::after{content:""; position:absolute; top:50%; right:9px; width:6px; height:6px; margin-top:-3px; border-radius:50%; background:var(--teal);}
+  .month-pill.filled.active::after{background:var(--gold);}
+  .field label .hint{display:none; margin-top:4px;}
+  .field label.hint-open .hint{display:block;}
+  .hint-btn{display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; margin-left:6px; border-radius:50%; border:1.5px solid var(--light-gray); color:var(--light-gray); background:none; font-size:11px; font-weight:800; line-height:1; padding:0; vertical-align:middle; font-family:inherit; font-style:normal;}
+  label.hint-open .hint-btn{background:var(--light-gray); color:var(--surface);}
+  .loading{position:fixed; inset:0; z-index:60; background:var(--navy); color:var(--ice); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:0; font-size:13px;}
+  .loading::before{content:"Mi Presupuesto"; font-size:28px; font-weight:800; letter-spacing:-.02em; color:#fff; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+
+  .gas-tabla{width:100%; border-collapse:collapse; font-size:12.5px;}
+  .gas-tabla th{text-align:right; color:var(--gray); font-weight:700; padding:4px 4px 6px; border-bottom:1px solid var(--border);}
+  .gas-tabla td{text-align:right; padding:6px 4px; border-bottom:1px dashed var(--border);}
+  .gas-tabla th:first-child, .gas-tabla td:first-child{text-align:left; font-weight:700;}
+  nav.tabbar button{font-size:11px; padding-left:2px; padding-right:2px;}
+  .g-row .g-cat{white-space:normal; line-height:1.35;}
+
+  .veh-card{padding-top:10px;}
+  .veh-hero{display:flex; justify-content:center; align-items:center; min-height:120px; margin:-2px 0 4px;}
+  .veh-hero img{max-width:78%; max-height:170px; object-fit:contain; filter:drop-shadow(0 6px 8px rgba(30,39,97,.25));}
+  .veh-noimg{font-size:64px;}
+  .veh-nombre{display:flex; align-items:baseline; gap:10px; font-size:16px;}
+  .veh-nombre span{color:var(--gray); font-size:12.5px; flex:1;}
+  .veh-chips{display:flex; gap:8px; overflow-x:auto; padding:10px 0 2px;}
+  .veh-chip{flex:0 0 auto; padding:7px 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--fg); font-size:13px; font-weight:600; font-family:inherit;}
+  .veh-chip.on{background:var(--navy); color:#fff; border-color:var(--navy);}
+  .veh-form{margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);}
 </style>
 </head>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -386,10 +438,11 @@
   </header>
   <main id="main"><div class="loading">Cargando tus datos…</div></main>
   <nav class="tabbar">
-    <button data-tab="mensual" class="active"><span class="ic">📅</span>Mensual</button>
-    <button data-tab="resumen"><span class="ic">📊</span>Resumen</button>
-    <button data-tab="gastos"><span class="ic">💸</span>Diario</button>
-    <button data-tab="ajustes"><span class="ic">⚙️</span>Ajustes</button>
+    <button data-tab="mensual" class="active"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>Mensual</button>
+    <button data-tab="resumen"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-7"/></svg></span>Resumen</button>
+    <button data-tab="gastos"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/></svg></span>Diario</button>
+<button data-tab="gasolina"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 20.5V5.5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15"/><path d="M3.5 20.5h13M8 8.5h4M15 10h2.2a1.8 1.8 0 0 1 1.8 1.8V16a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/></svg></span>Gasolina</button>
+        <button data-tab="ajustes"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></span>Ajustes</button>
   </nav>
 </div>
 <div class="save-toast" id="toast">Guardado</div>
@@ -1001,6 +1054,12 @@ function construirLibro() {
       : [{ "Fecha": "", "Tipo": "", "Concepto": "", "Categoría": "", "Importe": "", "Puntual": "", "Efectivo": "" }]);
     XLSX.utils.book_append_sheet(wb, wsGastos, "Gastos diarios");
 
+    // --- Hoja Gasolina ---
+    if ((params.repostajes || []).length) {
+      const rs = repostajesOrdenados(); // (km recorridos mezclados solo en el Excel: usa la columna Vehículo)
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rs.map(r => ({ "Vehículo": (((params.vehiculos || []).find(v => v.id === vehDe(r))) || {}).nombre || "", "Fecha": r.fecha, "Litros": r.litros, "Importe": r.importe, "Cuentakm": r.km, "Km recorridos": r.recorridos, "€/litro": r.litros ? round2(r.importe / r.litros) : "" }))), "Gasolina");
+    }
+
     // --- Hoja Parámetros ---
     const paramRows = [
       ["Salario base de referencia", params.salarioBase],
@@ -1316,7 +1375,8 @@ function render() {
   document.getElementById("header-sub").textContent =
     activeTab === "mensual" ? "Introduce tu salario del mes" :
     activeTab === "resumen" ? "Tu año de un vistazo" :
-    activeTab === "gastos" ? "Apunta cada gasto del día a día" : "Parámetros de tu presupuesto";
+    activeTab === "gastos" ? "Apunta cada gasto del día a día" :
+    activeTab === "gasolina" ? "Repostajes, consumo y coste por km" : "Parámetros de tu presupuesto";
 
   document.querySelectorAll("nav.tabbar button").forEach(b => {
     b.classList.toggle("active", b.dataset.tab === activeTab);
@@ -1326,10 +1386,12 @@ function render() {
   if (activeTab === "mensual") main.innerHTML = renderMensual();
   else if (activeTab === "resumen") main.innerHTML = renderResumen();
   else if (activeTab === "gastos") main.innerHTML = renderGastos();
+  else if (activeTab === "gasolina") main.innerHTML = renderGasolina();
   else main.innerHTML = renderAjustes();
 
   attachHandlers();
   if (activeTab === "gastos") attachGastosHandlers();
+  if (activeTab === "gasolina") bindGasolina();
 
   // Centra la lista de meses en el mes seleccionado (si no, parece que empieza en enero).
   const sc = document.querySelector(".month-scroller"), pill = sc && sc.querySelector(".month-pill.active");
@@ -1338,11 +1400,11 @@ function render() {
 
 function renderYearSwitch() {
   const hasData = (monthsDataByYear[String(activeYear)] || []).some(m => m.salario !== null && m.salario !== undefined && m.salario !== "");
-  const atMin = activeYear <= new Date().getFullYear();
+  const atMin = activeYear <= new Date().getFullYear() - 1;
   return `
     <div class="year-switch">
       <button id="year-prev" aria-label="Año anterior" ${atMin ? "disabled" : ""}>‹</button>
-      <span class="year-label">${activeYear}${hasData ? "" : " (sin datos)"}</span>
+      <span class="year-label">${activeYear}</span>
       <button id="year-next" aria-label="Año siguiente">›</button>
     </div>
   `;
@@ -2623,7 +2685,7 @@ function attachHandlers() {
   const yearPrev = document.getElementById("year-prev");
   if (yearPrev) yearPrev.onclick = () => {
     const nowYear = new Date().getFullYear();
-    if (activeYear <= nowYear) return; // no se puede ir a años anteriores al actual
+    if (activeYear <= nowYear - 1) return; // se puede volver un año atrás (para cerrar diciembre, PDF anual...)
     changeYear(activeYear - 1);
   };
   const yearNext = document.getElementById("year-next");
@@ -3958,6 +4020,211 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch((e) => console.error("SW error:", e));
   });
+}
+
+// Cabecera compacta al hacer scroll (con histéresis para evitar parpadeos)
+(function(){ const h=document.querySelector("header"); if(!h) return; let c=false;
+  window.addEventListener("scroll",()=>{ const y=window.scrollY||0; if(!c&&y>70){c=true;h.classList.add("compact");} else if(c&&y<8){c=false;h.classList.remove("compact");} },{passive:true}); })();
+
+// Ayudas plegables: añade un botón ⓘ a cada etiqueta que tenga texto de ayuda
+(function(){ const main=document.getElementById("main"); if(!main) return;
+  const run=()=>{ main.querySelectorAll(".field label .hint").forEach(h=>{ const l=h.parentElement; if(l.querySelector(".hint-btn")) return;
+      const b=document.createElement("button"); b.type="button"; b.className="hint-btn"; b.textContent="i"; b.setAttribute("aria-label","Ver ayuda");
+      b.addEventListener("click",e=>{e.preventDefault(); e.stopPropagation(); l.classList.toggle("hint-open");}); l.insertBefore(b,h); }); };
+  let t=null; new MutationObserver(()=>{ if(t) return; t=setTimeout(()=>{t=null; run();},0); }).observe(main,{childList:true,subtree:true}); run(); })();
+
+// ================= GASOLINA =================
+const REPOSTAJES_INICIALES = [
+  { fecha: "2026-10-12", litros: 19.23, importe: 30, km: 44802 },
+  { fecha: "2026-10-20", litros: 37.58, importe: 59, km: 45056 },
+  { fecha: "2026-11-06", litros: 19.11, importe: 30, km: 45554 },
+  { fecha: "2026-11-23", litros: 12.74, importe: 20, km: 45790 },
+  { fecha: "2026-12-14", litros: 19.11, importe: 30, km: 45971 }
+];
+let gasEditId = null, gasYear = null;
+const n1 = (n, d) => (n === null || n === undefined || isNaN(n)) ? "—" : Number(n).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+function asegurarVehiculos() {
+  if (!Array.isArray(params.vehiculos) || !params.vehiculos.length) { params.vehiculos = [{ id: 1, nombre: "Opel Corsa", img: "coche1.webp" }]; params.vehiculoActivo = 1; return true; }
+  return false;
+}
+const vehDe = r => r.veh || (params.vehiculos && params.vehiculos[0] ? params.vehiculos[0].id : 1);
+function vehActivo() { asegurarVehiculos(); return params.vehiculos.find(v => v.id === params.vehiculoActivo) || params.vehiculos[0]; }
+let gasVehForm = null, gasVehFoto = undefined;
+function repostajesOrdenados(vid) {
+  const l = (params.repostajes || []).filter(r => vid === undefined || vehDe(r) === vid).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.km - b.km);
+  return l.map((r, i) => Object.assign({}, r, { recorridos: i === 0 ? 0 : Math.max(0, r.km - l[i - 1].km) }));
+}
+// Consumo "honesto": suma de litros de cada repostaje (menos el primero) entre los km recorridos hasta él.
+function statsGasolina(lista) {
+  const con = lista.filter(r => r.recorridos > 0);
+  const km = con.reduce((a, r) => a + r.recorridos, 0), lt = con.reduce((a, r) => a + r.litros, 0), eu = con.reduce((a, r) => a + r.importe, 0);
+  return { km, lt, eu, l100: km ? lt / km * 100 : null, ekm: km ? eu / km : null };
+}
+function precioMedioLitro() { const l = params.repostajes || []; const lt = l.reduce((a, r) => a + r.litros, 0), eu = l.reduce((a, r) => a + r.importe, 0); return lt ? eu / lt : null; }
+function renderGasolina() {
+  if (params.repostajes === undefined && !cloudReadFailed && !datosDeCache) {
+    params.repostajes = REPOSTAJES_INICIALES.map((r, i) => Object.assign({ id: 1000 + i }, r)); asegurarVehiculos(); saveParams();
+  } else if (asegurarVehiculos() && !cloudReadFailed && !datosDeCache) saveParams();
+  const veh = vehActivo();
+  const todos = repostajesOrdenados(veh.id);          // los km recorridos se calculan con TODO el histórico (así enero enlaza con diciembre)
+  const hoy = hoyISO(), anioHoy = Number(hoy.slice(0, 4));
+  const anios = todos.map(r => Number(r.fecha.slice(0, 4)));
+  const minA = anios.length ? Math.min(...anios, anioHoy) : anioHoy, maxA = Math.max(anioHoy, ...(anios.length ? anios : [anioHoy]));
+  if (gasYear === null || gasYear < minA || gasYear > maxA) gasYear = anioHoy;
+  const all = todos.filter(r => Number(r.fecha.slice(0, 4)) === gasYear);
+  const delMes = m => all.filter(r => r.fecha.slice(0, 7) === m);
+  const sum = (l, k) => l.reduce((a, r) => a + r[k], 0);
+  const st = statsGasolina(all);
+  const totLt = sum(all, "litros"), totEu = sum(all, "importe");
+  const prevAnio = todos.filter(r => Number(r.fecha.slice(0, 4)) === gasYear - 1);
+  const dif = prevAnio.length ? totEu - sum(prevAnio, "importe") : null;
+  const mesAct = hoy.slice(0, 7), gMes = todos.filter(r => r.fecha.slice(0, 7) === mesAct);
+  const ed = gasEditId ? todos.find(r => r.id === gasEditId) : null;
+  const ultimoKm = todos.length ? todos[todos.length - 1].km : "";
+  // por meses
+  const meses = [...new Set(all.map(r => r.fecha.slice(0, 7)))].sort().reverse();
+  const filasMes = meses.map(m => { const l = delMes(m), s = statsGasolina(l); const [y, mm] = m.split("-");
+    return `<tr><td>${MONTHS[Number(mm) - 1].slice(0, 3)} ${y.slice(2)}</td><td>${l.length}</td><td>${n1(sum(l, "litros"), 1)}</td><td>${euro(sum(l, "importe"))}</td><td>${s.km ? n1(s.km, 0) : "—"}</td></tr>`; }).join("");
+  const maxEu = Math.max(1, ...meses.map(m => sum(delMes(m), "importe")));
+  const barras = meses.slice().reverse().map(m => { const e = sum(delMes(m), "importe"); const [y, mm] = m.split("-");
+    return `<div class="cat-row"><div class="cat-head"><span>${MONTHS[Number(mm) - 1]} ${y}</span><span class="cat-val">${euro(e)}</span></div><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${Math.round(e / maxEu * 100)}%; background:var(--gold);"></div></div></div>`; }).join("");
+  const lista = all.slice().reverse().map(r => `<div class="g-row"><div class="g-emoji">⛽</div><div class="g-main"><span class="g-name">${r.fecha.slice(8)}/${r.fecha.slice(5, 7)}/${r.fecha.slice(0, 4)}</span><span class="g-cat">${r.est ? "≈ " : ""}${n1(r.litros, 2)} L${r.est ? " (calculados)" : ""} · ${r.litros ? n1(r.importe / r.litros, 3) : "—"} €/L${r.recorridos ? " · " + n1(r.recorridos, 0) + " km" : ""} · ${n1(r.km, 0)} km totales${r.gastoId ? " · en el Diario" : ""}</span></div><span class="g-amt">${euro(r.importe)}</span><button class="goal-delete g-btn" data-gas-edit="${r.id}" aria-label="Editar">✎</button><button class="goal-delete g-btn" data-gas-del="${r.id}" aria-label="Borrar">✕</button></div>`).join("");
+  const fotoV = v => v.foto || v.img || "";
+  const hero = `<div class="card veh-card">
+    <div class="veh-hero">${fotoV(veh) ? `<img src="${fotoV(veh)}" alt="${escapeHtml(veh.nombre)}">` : `<div class="veh-noimg">🚗</div>`}</div>
+    <div class="veh-nombre"><b>${escapeHtml(veh.nombre)}</b><span>${ultimoKm ? n1(ultimoKm, 0) + " km" : "Sin repostajes"}</span><button class="goal-delete g-btn" id="veh-edit" aria-label="Editar vehículo">✎</button></div>
+    <div class="veh-chips">${params.vehiculos.map(v => `<button type="button" class="veh-chip${v.id === veh.id ? " on" : ""}" data-veh="${v.id}">${escapeHtml(v.nombre)}</button>`).join("")}<button type="button" class="veh-chip" id="veh-add">+ Añadir</button></div>
+    ${gasVehForm ? `<div class="veh-form"><div class="field"><label>Nombre del vehículo</label><input type="text" id="veh-nombre" value="${gasVehForm === "nuevo" ? "" : escapeHtml(veh.nombre)}" placeholder="Ej. Opel Corsa"></div>
+      <div class="field"><label>Foto <span class="hint">Mejor con el fondo quitado (en el iPhone: mantén pulsado el coche en la foto y «Copiar sujeto»). Se reduce sola al subirla.</span></label><input type="file" id="veh-foto" accept="image/*"></div>
+      <div id="veh-msg" style="display:none; font-size:12.5px; color:var(--red); margin-bottom:8px;"></div>
+      <button class="btn" id="veh-guardar" type="button">${gasVehForm === "nuevo" ? "Añadir vehículo" : "Guardar vehículo"}</button>
+      <button class="btn secondary" id="veh-cancel" type="button" style="margin-top:8px; color:var(--fg); border-color:var(--border);">Cancelar</button>
+      ${gasVehForm !== "nuevo" && params.vehiculos.length > 1 ? `<button class="btn secondary" id="veh-borrar" type="button" style="margin-top:8px;">Borrar este vehículo</button>` : ""}</div>` : ""}
+  </div>`;
+  return `
+  ${hero}
+  <div class="year-switch"><button id="gas-year-prev" aria-label="Año anterior" ${gasYear <= minA ? "disabled" : ""}>‹</button><span class="year-label">${gasYear}</span><button id="gas-year-next" aria-label="Año siguiente" ${gasYear >= maxA ? "disabled" : ""}>›</button></div>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="big">${st.l100 ? n1(st.l100, 1) : "—"} <span style="font-size:12px;font-weight:600;">L/100 km</span></div><div class="lbl">Consumo medio en ${gasYear}</div></div>
+    <div class="kpi"><div class="big">${st.ekm ? n1(st.ekm, 3) : "—"} <span style="font-size:12px;font-weight:600;">€/km</span></div><div class="lbl">Coste por kilómetro</div></div>
+    <div class="kpi"><div class="big">${totLt ? n1(totEu / totLt, 3) : "—"} <span style="font-size:12px;font-weight:600;">€/L</span></div><div class="lbl">Precio medio del litro</div></div>
+    <div class="kpi"><div class="big">${euro(totEu)}</div><div class="lbl">Gastado en ${gasYear}${dif === null ? "" : ` · <span style="color:${dif > 0 ? "var(--red)" : "var(--teal)"}">${dif > 0 ? "+" : ""}${euro(dif)} vs ${gasYear - 1}</span>`}${gasYear === anioHoy ? ` · este mes ${euro(sum(gMes, "importe"))}` : ""}</div></div>
+    <div class="kpi"><div class="big">${n1(st.km, 0)} <span style="font-size:12px;font-weight:600;">km</span></div><div class="lbl">Recorridos en ${gasYear}</div></div>
+    <div class="kpi"><div class="big">${all.length}</div><div class="lbl">Repostajes · ${n1(totLt, 1)} L · ${euro(totEu)}</div></div>
+  </div>
+  <div class="card">
+    <h3>${ed ? "Editar repostaje" : "Nuevo repostaje"}</h3>
+    <div class="field"><label>Fecha</label><input type="date" id="gas-fecha" value="${ed ? ed.fecha : hoy}" style="width:100%; box-sizing:border-box; font-size:16px; padding:11px 12px; border-radius:10px; border:1.5px solid var(--border); background:var(--input-bg); color:var(--fg); font-weight:600;"></div>
+    <div style="display:flex; gap:8px;">
+      <div class="field" style="flex:1; min-width:0;"><label>Litros <span class="hint">Déjalo vacío y se calculan solos: importe ÷ precio del litro</span></label><input type="text" inputmode="decimal" id="gas-litros" placeholder="Auto" value="${ed ? String(ed.litros).replace(".", ",") : ""}"></div>
+      <div class="field" style="flex:1; min-width:0;"><label>Importe (€)</label><input type="text" inputmode="decimal" id="gas-importe" placeholder="Ej. 30" value="${ed ? String(ed.importe).replace(".", ",") : ""}"></div>
+    </div>
+    <div class="field"><label>Precio del litro de hoy (€/L) <span class="hint">Opcional. Si lo pones, los litros se calculan con este precio en vez del medio${precioMedioLitro() ? " (" + n1(precioMedioLitro(), 3) + " €/L)" : ""}. Útil si el combustible ha subido o bajado.</span></label><input type="text" inputmode="decimal" id="gas-precio" placeholder="${precioMedioLitro() ? "Medio: " + n1(precioMedioLitro(), 3).replace(".", "") : "Ej. 1,55"}"></div>
+    <div class="field"><label>Cuentakilómetros <span class="hint">Los km recorridos se calculan solos con el repostaje anterior${ultimoKm ? ` (el último fue ${n1(ultimoKm, 0)} km)` : ""}</span></label><input type="text" inputmode="numeric" id="gas-km" placeholder="Ej. 46200" value="${ed ? ed.km : ""}"></div>
+    ${ed ? "" : `<label class="chk-rep"><input type="checkbox" id="gas-diario" checked> Apuntar también en el Diario (categoría Gasolina)</label>`}
+    <div id="gas-msg" style="display:none; font-size:12.5px; color:var(--red); margin-top:8px;"></div>
+    <button class="btn" id="gas-add" type="button" style="margin-top:12px;">${ed ? "Guardar cambios" : "+ Añadir repostaje"}</button>
+    ${ed ? `<button class="btn secondary" id="gas-cancel" type="button" style="margin-top:8px; color:var(--fg); border-color:var(--border);">Cancelar</button>` : ""}
+  </div>
+  ${all.length ? `<div class="card"><h3>Gasto por mes</h3>${barras}</div>
+  <div class="card"><h3>Resumen por meses</h3><div style="overflow-x:auto;"><table class="gas-tabla"><thead><tr><th>Mes</th><th>Rep.</th><th>Litros</th><th>Importe</th><th>Km</th></tr></thead><tbody>${filasMes}</tbody></table></div>
+  <p style="font-size:11.5px; color:var(--light-gray); margin-top:8px; line-height:1.4;">El consumo medio (arriba) se calcula con todos los litros repostados entre los km recorridos. Como no siempre llenas el depósito, por mes o por repostaje suelto saldría muy irregular, por eso no lo muestro así.</p></div>
+  <div class="card"><h3>Repostajes</h3>${lista}</div>` : `<div class="card"><p style="color:var(--gray); font-size:13.5px;">No hay repostajes en ${gasYear}. Apunta el primero arriba.</p></div>`}`;
+}
+function bindGasolina() {
+  const $ = id => document.getElementById(id);
+  const msg = t => { const m = $("gas-msg"); if (m) { m.style.display = "block"; m.textContent = t; } };
+  const vivo = () => { const pu = parseNum($("gas-precio").value), pm = pu > 0 ? pu : precioMedioLitro(), imp = parseNum($("gas-importe").value), L = $("gas-litros"); if (L && pm) L.placeholder = imp > 0 ? "≈ " + n1(imp / pm, 2).replace(/\./g, "") : "Auto"; };
+  if ($("gas-importe")) { $("gas-importe").addEventListener("input", vivo); $("gas-precio").addEventListener("input", vivo); }
+
+  // ----- Vehículos -----
+  document.querySelectorAll("[data-veh]").forEach(b => b.onclick = () => { params.vehiculoActivo = Number(b.dataset.veh); gasVehForm = null; gasEditId = null; render(); saveParams(); });
+  if ($("veh-add")) $("veh-add").onclick = () => { gasVehForm = "nuevo"; gasVehFoto = undefined; render(); };
+  if ($("veh-edit")) $("veh-edit").onclick = () => { gasVehForm = "editar"; gasVehFoto = undefined; render(); };
+  if ($("veh-cancel")) $("veh-cancel").onclick = () => { gasVehForm = null; render(); };
+  if ($("veh-foto")) $("veh-foto").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; const m = $("veh-msg");
+    try { gasVehFoto = await reducirFoto(f); if (m) { m.style.display = "block"; m.style.color = "var(--teal)"; m.textContent = "Foto lista (" + Math.round(gasVehFoto.length / 1024) + " KB)."; } }
+    catch (err) { gasVehFoto = undefined; if (m) { m.style.display = "block"; m.style.color = "var(--red)"; m.textContent = "No he podido leer esa foto."; } }
+  };
+  if ($("veh-guardar")) $("veh-guardar").onclick = () => {
+    const nombre = $("veh-nombre").value.trim(); if (!nombre) { const m = $("veh-msg"); m.style.display = "block"; m.textContent = "Pon un nombre."; return; }
+    if (gasVehForm === "nuevo") { const id = Date.now(); params.vehiculos.push({ id, nombre, foto: gasVehFoto }); params.vehiculoActivo = id; }
+    else { const v = vehActivo(); v.nombre = nombre; if (gasVehFoto) { v.foto = gasVehFoto; delete v.img; } }
+    gasVehForm = null; gasVehFoto = undefined; render(); saveParams();
+  };
+  if ($("veh-borrar")) $("veh-borrar").onclick = () => {
+    const v = vehActivo(), n = (params.repostajes || []).filter(r => vehDe(r) === v.id).length;
+    if (!confirm("¿Borrar «" + v.nombre + "»?" + (n ? " Sus " + n + " repostajes también se borrarán de esta pestaña (los gastos del Diario se quedan)." : ""))) return;
+    params.repostajes = (params.repostajes || []).filter(r => vehDe(r) !== v.id);
+    params.vehiculos = params.vehiculos.filter(x => x.id !== v.id); params.vehiculoActivo = params.vehiculos[0].id; gasVehForm = null; render(); saveParams();
+  };
+  if ($("gas-year-prev")) $("gas-year-prev").onclick = () => { gasYear--; gasEditId = null; render(); };
+  if ($("gas-year-next")) $("gas-year-next").onclick = () => { gasYear++; gasEditId = null; render(); };
+  if ($("gas-cancel")) $("gas-cancel").onclick = () => { gasEditId = null; render(); };
+  if ($("gas-add")) $("gas-add").onclick = async () => {
+    await esperarCarga();
+    const fecha = $("gas-fecha").value, importe = parseNum($("gas-importe").value), km = parseNum($("gas-km").value);
+    let litros = parseNum($("gas-litros").value), est = false;
+    if (!$("gas-litros").value.trim()) { const pm = precioMedioLitro(); const pu = parseNum($("gas-precio").value), p = pu > 0 ? pu : pm; if (importe > 0 && p) { litros = Math.round(importe / p * 100) / 100; est = true; } }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return msg("Pon la fecha.");
+    if (!(litros > 0)) return msg("Pon los litros (o deja el campo vacío para que se calculen solos).");
+    if (!(importe > 0)) return msg("Pon el importe.");
+    if (!(km > 0)) return msg("Pon los km del cuentakilómetros.");
+    const vA = vehActivo().id, otros = (params.repostajes || []).filter(r => r.id !== gasEditId && vehDe(r) === vA);
+    const prev = otros.filter(r => r.fecha < fecha || (r.fecha === fecha && r.km < km)).sort((a, b) => a.km - b.km).pop();
+    const sig = otros.filter(r => r.fecha > fecha).sort((a, b) => a.km - b.km)[0];
+    if (prev && km < prev.km) return msg(`Los km (${n1(km, 0)}) son menos que en el repostaje del ${fechaBonita(prev.fecha)} (${n1(prev.km, 0)}). Revisa el cuentakilómetros.`);
+    if (sig && km > sig.km) return msg(`Los km (${n1(km, 0)}) son más que en un repostaje posterior (${n1(sig.km, 0)}). Revisa la fecha o los km.`);
+    params.repostajes = params.repostajes || [];
+    const tocados = new Set();
+    if (gasEditId) {
+      const r = params.repostajes.find(x => x.id === gasEditId);
+      if (r) {
+        r.fecha = fecha; r.litros = litros; r.importe = importe; r.km = km; if (est) r.est = true; else delete r.est;
+        if (r.gastoId) { const g = Object.values(gastosByYear).flat().find(x => x.id === r.gastoId);
+          if (g) { const a0 = g.fecha.slice(0, 4), a1 = fecha.slice(0, 4);
+            if (a0 !== a1) { gastosByYear[a0] = gastosByYear[a0].filter(x => x.id !== g.id); idsBorrados.add(g.id); tocados.add(a0); (gastosByYear[a1] = gastosByYear[a1] || []).push(g); idsBorrados.delete(g.id); }
+            g.fecha = fecha; g.importe = importe; tocados.add(a1); } }
+      }
+      gasEditId = null;
+    } else {
+      const reg = { id: Date.now(), fecha, litros, importe, km, veh: vehActivo().id }; if (est) reg.est = true;
+      if ($("gas-diario") && $("gas-diario").checked) {
+        const g = { id: reg.id + 1, fecha, concepto: (params.vehiculos.length > 1 ? "Gasolina · " + vehActivo().nombre : "Gasolina"), importe, cat: "gasolina", repostajeId: reg.id };
+        const a = fecha.slice(0, 4); (gastosByYear[a] = gastosByYear[a] || []).push(g); tocados.add(a); reg.gastoId = g.id;
+      }
+      params.repostajes.push(reg);
+    }
+    gasYear = Number(fecha.slice(0, 4));
+    render();
+    await saveParams();
+    for (const a of tocados) await saveGastosYear(a);
+  };
+  document.querySelectorAll("[data-gas-edit]").forEach(b => b.onclick = () => { gasEditId = Number(b.dataset.gasEdit); render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+  document.querySelectorAll("[data-gas-del]").forEach(b => b.onclick = async () => {
+    await esperarCarga();
+    const id = Number(b.dataset.gasDel), r = (params.repostajes || []).find(x => x.id === id); if (!r) return;
+    const enDiario = r.gastoId && Object.values(gastosByYear).flat().some(g => g.id === r.gastoId);
+    if (!confirm("¿Borrar el repostaje del " + fechaBonita(r.fecha) + "?" + (enDiario ? " También se quitará su gasto del Diario." : ""))) return;
+    params.repostajes = params.repostajes.filter(x => x.id !== id);
+    const tocados = [];
+    if (r.gastoId) { idsBorrados.add(r.gastoId); Object.keys(gastosByYear).forEach(a => { const n = gastosByYear[a].length; gastosByYear[a] = gastosByYear[a].filter(g => g.id !== r.gastoId); if (gastosByYear[a].length !== n) tocados.push(a); }); }
+    render();
+    await saveParams();
+    for (const a of tocados) await saveGastosYear(a);
+  });
+}
+
+function reducirFoto(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej;
+    fr.onload = () => { const im = new Image(); im.onerror = rej; im.onload = () => {
+      for (const max of [480, 380, 300, 240]) {
+        const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        let u = c.toDataURL("image/webp", 0.85); if (!u.startsWith("data:image/webp")) u = c.toDataURL("image/png");
+        if (u.length < 170000 || max === 240) return res(u);
+      } }; im.src = fr.result; }; fr.readAsDataURL(file); });
 }
 </script>
 </body>
