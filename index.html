@@ -2101,6 +2101,7 @@ function renderResumen() {
       ${usaCol() ? `<div class="kpi"><div class="big">${mesesColchon.toLocaleString("es-ES",{maximumFractionDigits:1})} meses</div><div class="lbl">Colchón ${escapeHtml(cn("colchon"))} cubre</div></div>` : ""}
     </div>
 
+    ${resumenGasolinaHtml()}
     <div class="section-title">Enviado a ${cn("ahorro")} mes a mes</div>
     <div class="card">
       ${renderEvolutionChart(filled)}
@@ -3464,6 +3465,7 @@ function renderGastos() {
     ${renderAvisoFaltan()}
     ${renderAvisoCopia()}
     ${renderProximosCobros()}
+    ${renderAvisoDocs()}
     <div class="year-switch">
       <button id="g-prev" aria-label="Mes anterior">‹</button>
       <span class="year-label">${MONTHS[m]} ${y}</span>
@@ -4094,6 +4096,7 @@ function renderGasolina() {
     <div class="veh-hero">${fotoV(veh) ? `<img src="${fotoV(veh)}" alt="${escapeHtml(veh.nombre)}">` : `<div class="veh-noimg">🚗</div>`}</div>
     <div class="veh-nombre"><b>${escapeHtml(veh.nombre)}</b><span>${ultimoKm ? n1(ultimoKm, 0) + " km" : "Sin repostajes"}</span><button class="goal-delete g-btn" id="veh-edit" aria-label="Editar vehículo">✎</button></div>
     <div class="veh-chips">${params.vehiculos.map(v => `<button type="button" class="veh-chip${v.id === veh.id ? " on" : ""}" data-veh="${v.id}">${escapeHtml(v.nombre)}</button>`).join("")}<button type="button" class="veh-chip" id="veh-add">+ Añadir</button></div>
+    ${docsBloque(veh)}
     ${gasVehForm ? `<div class="veh-form"><div class="field"><label>Nombre del vehículo</label><input type="text" id="veh-nombre" value="${gasVehForm === "nuevo" ? "" : escapeHtml(veh.nombre)}" placeholder="Ej. Opel Corsa"></div>
       <div class="field"><label>Foto <span class="hint">Mejor con el fondo quitado (en el iPhone: mantén pulsado el coche en la foto y «Copiar sujeto»). Se reduce sola al subirla.</span></label><input type="file" id="veh-foto" accept="image/*"></div>
       <div id="veh-msg" style="display:none; font-size:12.5px; color:var(--red); margin-bottom:8px;"></div>
@@ -4102,6 +4105,7 @@ function renderGasolina() {
       ${gasVehForm !== "nuevo" && params.vehiculos.length > 1 ? `<button class="btn secondary" id="veh-borrar" type="button" style="margin-top:8px;">Borrar este vehículo</button>` : ""}</div>` : ""}
   </div>`;
   return `
+  ${renderAvisoDocs()}
   ${hero}
   <div class="year-switch"><button id="gas-year-prev" aria-label="Año anterior" ${gasYear <= minA ? "disabled" : ""}>‹</button><span class="year-label">${gasYear}</span><button id="gas-year-next" aria-label="Año siguiente" ${gasYear >= maxA ? "disabled" : ""}>›</button></div>
   <div class="kpi-grid">
@@ -4137,6 +4141,15 @@ function bindGasolina() {
   const vivo = () => { const pu = parseNum($("gas-precio").value), pm = pu > 0 ? pu : precioMedioLitro(), imp = parseNum($("gas-importe").value), L = $("gas-litros"); if (L && pm) L.placeholder = imp > 0 ? "≈ " + n1(imp / pm, 2).replace(/\./g, "") : "Auto"; };
   if ($("gas-importe")) { $("gas-importe").addEventListener("input", vivo); $("gas-precio").addEventListener("input", vivo); }
 
+
+  // ----- Documentos (seguro / ITV) -----
+  if ($("doc-edit")) $("doc-edit").onclick = () => { gasDocForm = true; render(); };
+  if ($("doc-cancel")) $("doc-cancel").onclick = () => { gasDocForm = false; render(); };
+  if ($("doc-guardar")) $("doc-guardar").onclick = () => {
+    const v = vehActivo(), seg = $("doc-seguro").value, itv = $("doc-itv").value;
+    v.docs = {}; if (seg) v.docs.seguro = seg; if (itv) v.docs.itv = itv;
+    gasDocForm = false; render(); saveParams();
+  };
   // ----- Vehículos -----
   document.querySelectorAll("[data-veh]").forEach(b => b.onclick = () => { params.vehiculoActivo = Number(b.dataset.veh); gasVehForm = null; gasEditId = null; render(); saveParams(); });
   if ($("veh-add")) $("veh-add").onclick = () => { gasVehForm = "nuevo"; gasVehFoto = undefined; render(); };
@@ -4225,6 +4238,43 @@ function reducirFoto(file) {
         let u = c.toDataURL("image/webp", 0.85); if (!u.startsWith("data:image/webp")) u = c.toDataURL("image/png");
         if (u.length < 170000 || max === 240) return res(u);
       } }; im.src = fr.result; }; fr.readAsDataURL(file); });
+}
+
+// ================= DOCUMENTOS (seguro / ITV) y resumen anual de gasolina =================
+let gasDocForm = false;
+const DOCS_TIPOS = [["seguro", "🛡️", "Seguro"], ["itv", "🔧", "ITV"]];
+function diasHasta(iso) { const h = new Date(hoyISO() + "T12:00:00"), f = new Date(iso + "T12:00:00"); return Math.round((f - h) / 86400000); }
+function colorDias(d) { return d < 15 ? "var(--red)" : d <= 30 ? "var(--gold)" : "var(--teal)"; }
+function textoDias(d) { return d < 0 ? "vencido hace " + (-d) + (d === -1 ? " día" : " días") : d === 0 ? "vence hoy" : "en " + d + (d === 1 ? " día" : " días"); }
+function fechaCorta(iso) { return iso.slice(8) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); }
+function docsBloque(v) {
+  const docs = v.docs || {};
+  const filas = DOCS_TIPOS.filter(t => docs[t[0]]).map(t => { const d = diasHasta(docs[t[0]]);
+    return `<div class="result-row"><span class="label">${t[1]} ${t[2]}<span style="display:block;font-size:11px;color:var(--light-gray);font-weight:400;">Vence el ${fechaCorta(docs[t[0]])}</span></span><span class="value" style="color:${colorDias(d)}">${textoDias(d)}</span></div>`; }).join("");
+  const form = gasDocForm ? `<div class="veh-form"><div class="field"><label>🛡️ Seguro: fecha de vencimiento</label><input type="date" id="doc-seguro" value="${docs.seguro || ""}" style="width:100%; box-sizing:border-box; font-size:16px; padding:11px 12px; border-radius:10px; border:1.5px solid var(--border); background:var(--input-bg); color:var(--fg); font-weight:600;"></div>
+    <div class="field"><label>🔧 ITV: fecha de vencimiento</label><input type="date" id="doc-itv" value="${docs.itv || ""}" style="width:100%; box-sizing:border-box; font-size:16px; padding:11px 12px; border-radius:10px; border:1.5px solid var(--border); background:var(--input-bg); color:var(--fg); font-weight:600;"></div>
+    <button class="btn" id="doc-guardar" type="button">Guardar fechas</button><button class="btn secondary" id="doc-cancel" type="button" style="margin-top:8px; color:var(--fg); border-color:var(--border);">Cancelar</button></div>` : "";
+  return `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);"><div style="font-size:13px; font-weight:700; margin-bottom:2px;">Documentos</div>${filas || `<p style="font-size:12.5px; color:var(--gray); margin:6px 0;">Añade las fechas de vencimiento del seguro y la ITV y te aviso con tiempo.</p>`}${gasDocForm ? "" : `<button class="btn secondary" id="doc-edit" type="button" style="margin-top:8px; color:var(--fg); border-color:var(--border); width:auto; padding:8px 14px;">✎ ${filas ? "Cambiar fechas" : "Poner fechas"}</button>`}${form}</div>`;
+}
+function renderAvisoDocs() {
+  if (!Array.isArray(params.vehiculos)) return "";
+  const out = [];
+  params.vehiculos.forEach(v => DOCS_TIPOS.forEach(t => { const f = v.docs && v.docs[t[0]]; if (!f) return; const d = diasHasta(f); if (d <= 30) out.push({ txt: `${t[1]} <strong>${t[2]} de ${escapeHtml(v.nombre)}</strong>: ${textoDias(d)} (${fechaCorta(f)})`, d }); }));
+  if (!out.length) return "";
+  out.sort((a, b) => a.d - b.d); const rojo = out[0].d < 15;
+  return `<div class="no-print" style="border:1px solid ${rojo ? "var(--warn-border)" : "var(--border)"}; background:${rojo ? "var(--red-bg)" : "var(--surface)"}; color:${rojo ? "var(--red)" : "var(--fg)"}; border-radius:10px; padding:10px 12px; font-size:12.5px; margin-bottom:12px; line-height:1.6;">${out.map(o => o.txt).join("<br>")}</div>`;
+}
+function resumenGasolinaHtml() {
+  const y = String(activeYear), reps = (params.repostajes || []).filter(r => r.fecha.slice(0, 4) === y);
+  if (!reps.length) return "";
+  const gastado = reps.reduce((a, r) => a + r.importe, 0), meses = [...new Set(reps.map(r => Number(r.fecha.slice(5, 7)) - 1))];
+  const presup = meses.reduce((a, i) => a + pv("gasolina", monthsData[i]), 0), dif = presup - gastado;
+  const vs = (params.vehiculos || []).map(v => ({ v, st: statsGasolina(repostajesOrdenados(v.id).filter(r => r.fecha.slice(0, 4) === y)) })).filter(x => x.st.km > 0);
+  const filaV = vs.map(x => `<div class="result-row"><span class="label">${vs.length > 1 ? escapeHtml(x.v.nombre) + " · " : ""}Consumo · coste por km</span><span class="value">${n1(x.st.l100, 1)} L/100 · ${n1(x.st.ekm, 3)} €</span></div>`).join("");
+  return `<div class="card"><h3>⛽ Gasolina en ${y}</h3>
+    <div class="result-row"><span class="label">Gastado en repostajes</span><span class="value">${euro(gastado)}</span></div>
+    <div class="result-row"><span class="label">Presupuestado (${meses.length} ${meses.length === 1 ? "mes" : "meses"} con repostajes)</span><span class="value">${euro(presup)}</span></div>
+    <div class="result-row"><span class="label">Diferencia</span><span class="value" style="color:${dif >= 0 ? "var(--teal)" : "var(--red)"}">${euro(Math.abs(dif))} ${dif >= 0 ? "por debajo" : "por encima"}</span></div>${filaV}</div>`;
 }
 </script>
 </body>
