@@ -1873,10 +1873,11 @@ function renderComprobarSaldo(saldoCalc) {
 
 // ---------- Gráfico circular de gastos por categoría (Resumen) ----------
 const PIE_COLORS = ["#FF6B5E", "#FF9A4D", "#FFCB47", "#FFE600", "#C4E84A", "#6FD36B", "#62E8D8", "#6BB8E6", "#A98AE0", "#EE7FE0", "#E87AA0", "#B0B7C3"];
-let pieView = null, pieSel = null, pieCmp = false;
+let pieView = null, pieSel = null, pieCmp = false, pieSoloPun = false;
+const pieLista = (y, m) => gastosDelMes(y, m).filter(g => !pieSoloPun || g.puntual);
 function pieDatos() {
   if (!pieView) { const h = new Date(); pieView = { y: h.getFullYear(), m: h.getMonth() }; }
-  const lista = gastosDelMes(pieView.y, pieView.m);
+  const lista = pieLista(pieView.y, pieView.m);
   const t = sumaPorCat(lista);
   const total = lista.reduce((a, g) => a + g.importe, 0);
   let filas = Object.keys(t).map(id => ({ id, v: t[id] })).sort((a, b) => b.v - a.v);
@@ -1917,7 +1918,7 @@ function pieSvgMap(items, total, colorOf) {
 function renderPieCompare() {
   const { y, m } = pieView;
   const py = m === 0 ? y - 1 : y, pm = m === 0 ? 11 : m - 1;
-  const la = gastosDelMes(y, m), lp = gastosDelMes(py, pm);
+  const la = pieLista(y, m), lp = pieLista(py, pm);
   const ta = sumaPorCat(la), tp = sumaPorCat(lp);
   const totA = la.reduce((a, g) => a + g.importe, 0), totP = lp.reduce((a, g) => a + g.importe, 0);
   // Mismo color para la misma categoría en los dos círculos
@@ -1944,7 +1945,7 @@ function renderPieCompare() {
 function renderPieHeader() {
   const { y, m } = pieView || (pieDatos(), pieView);
   return `<div class="year-switch" style="margin-bottom:10px;"><button id="pie-prev" aria-label="Mes anterior">‹</button><span class="year-label">${MONTHS[m]} ${y}</span><button id="pie-next" aria-label="Mes siguiente">›</button></div>
-    <div class="chip-row" style="margin-bottom:12px;"><button type="button" class="chip ${pieCmp ? "on" : ""}" id="pie-cmp">⇄ Comparar con ${MONTHS[m === 0 ? 11 : m - 1]}</button></div>`;
+    <div class="chip-row" style="margin-bottom:12px;"><button type="button" class="chip ${pieCmp ? "on" : ""}" id="pie-cmp">⇄ Comparar con ${MONTHS[m === 0 ? 11 : m - 1]}</button><button type="button" class="chip ${pieSoloPun ? "on" : ""}" id="pie-pun">⚡ Solo puntuales</button></div>`;
 }
 function renderPieCard() {
   if (pieCmp && pieView) return renderPieHeader() + renderPieCompare();
@@ -1959,11 +1960,11 @@ function renderPieCard() {
     detalle = `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);"><div style="font-size:12px; font-weight:600; color:var(--gray); margin-bottom:6px;">${pieSel === "__otras__" ? "Otras" : emoji({ id: pieSel }) + " " + escapeHtml(catDe(pieSel).n)} · ${items.length} apuntes</div>${items.map(g => `<div class="result-row"><span class="label">${escapeHtml(g.concepto)}<span style="display:block; font-size:11px; color:var(--light-gray); font-weight:400;">${fechaBonita(g.fecha)}${pieSel === "__otras__" ? " · " + escapeHtml(catDe(g.cat).n) : ""}</span></span><span class="value">${euro(g.importe)}</span></div>`).join("")}</div>`;
   }
   return renderPieHeader() + `
-    <div style="font-size:15px; font-weight:700; color:var(--fg); margin-bottom:12px;">Gastos ${euro(d.total)}</div>
+    <div style="font-size:15px; font-weight:700; color:var(--fg); margin-bottom:12px;">${pieSoloPun ? "Gastos puntuales" : "Gastos"} ${euro(d.total)}</div>
     ${d.total ? pieSvg(d.filas, d.total) + `<div style="margin-top:12px;">${d.filas.map((f, i) => {
       const c = f.id === "__otras__" ? PIE_COLORS[11] : PIE_COLORS[i % 11];
       return `<div class="result-row" data-pie-cat="${f.id}" style="cursor:pointer; ${pieSel === f.id ? "background:var(--offwhite); border-radius:8px;" : ""}"><span class="label" style="display:flex; align-items:center; gap:10px;"><span style="background:${c}; color:#222; font-size:12px; font-weight:700; border-radius:6px; padding:3px 7px; min-width:44px; text-align:center;">${(f.v / d.total * 100).toFixed(0)}%</span>${emoji(f)} ${escapeHtml(nombre(f))}</span><span class="value">${euro(f.v)}</span></div>`;
-    }).join("")}</div>${detalle}` : `<p style="font-size:13px; color:var(--gray); margin:0;">No hay gastos apuntados en el Diario en ${MONTHS[m]}.</p>`}`;
+    }).join("")}</div>${detalle}` : `<p style="font-size:13px; color:var(--gray); margin:0;">${pieSoloPun ? "No hay gastos ⚡ puntuales" : "No hay gastos apuntados en el Diario"} en ${MONTHS[m]}.</p>`}`;
 }
 function bindPieCard() {
   const card = document.getElementById("pie-card"); if (!card) return;
@@ -1972,6 +1973,7 @@ function bindPieCard() {
   document.getElementById("pie-prev").onclick = () => mover(-1);
   document.getElementById("pie-next").onclick = () => mover(1);
   document.getElementById("pie-cmp").onclick = () => { pieCmp = !pieCmp; pieSel = null; refresh(); };
+  document.getElementById("pie-pun").onclick = () => { pieSoloPun = !pieSoloPun; pieSel = null; refresh(); };
   card.querySelectorAll("[data-pie-cat]").forEach(el => el.onclick = () => { pieSel = pieSel === el.dataset.pieCat ? null : el.dataset.pieCat; refresh(); });
 }
 
@@ -3509,7 +3511,11 @@ function renderGastos() {
       <div class="cat-row" data-g-catfiltro="${escapeHtml(c.id)}" style="cursor:pointer; ${gastosCatFiltro === c.id ? "background:var(--offwhite); border-radius:8px; padding:4px 6px; margin:0 -6px 10px;" : ""}">
         <div class="cat-head"><span>${c.e} ${c.n}</span><span class="cat-val">${euro(porCat[c.id])} · ${(porCat[c.id] / total * 100).toFixed(0)}%</span></div>
         <div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${(porCat[c.id] / maxCat * 100).toFixed(1)}%; background:var(--teal);"></div></div>
-      </div>`).join("")}</div>` : ""}
+      </div>`).join("")}${totalPuntual > 0.005 ? `
+      <div class="cat-row" data-g-catfiltro="__puntual" style="cursor:pointer; border-top:1px dashed var(--border); padding-top:10px; margin-top:4px; ${gastosCatFiltro === "__puntual" ? "background:var(--offwhite); border-radius:8px; padding:10px 6px 4px; margin:4px -6px 10px;" : ""}">
+        <div class="cat-head"><span>⚡ Gastos puntuales</span><span class="cat-val">${euro(totalPuntual)} · ${lista.filter(g => g.puntual).length}</span></div>
+        <div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${Math.min(100, totalPuntual / total * 100).toFixed(1)}%; background:#E67E22;"></div></div>
+      </div>` : ""}</div>` : ""}
 
     ${renderAplicarAjustes(y, m, lista)}
 
@@ -3536,7 +3542,7 @@ function renderGastos() {
 
     <div class="section-title">Día a día</div>
     <div class="card">
-      ${gastosCatFiltro ? `<div style="margin-bottom:10px;"><button type="button" id="g-quitar-filtro" class="chip on" style="display:inline-flex; gap:6px; align-items:center;">Solo ${catDe(gastosCatFiltro).e} ${escapeHtml(catDe(gastosCatFiltro).n)} ✕</button></div>` : ""}
+      ${gastosCatFiltro ? `<div style="margin-bottom:10px;"><button type="button" id="g-quitar-filtro" class="chip on" style="display:inline-flex; gap:6px; align-items:center;">Solo ${gastosCatFiltro === "__puntual" ? "⚡ puntuales" : catDe(gastosCatFiltro).e + " " + escapeHtml(catDe(gastosCatFiltro).n)} ✕</button></div>` : ""}
       <input type="text" class="signed-input" id="g-buscar" placeholder="🔍 Buscar (ej. McDonald's)" value="${escapeHtml(gastosFiltro)}" style="margin-bottom:10px;">
       <div id="g-lista">${renderGastosLista()}</div>
     </div>
@@ -3557,7 +3563,8 @@ function renderGastosLista() {
   const f = gastosFiltro.trim().toLowerCase();
   // Si escribes en el buscador se busca en TODOS los meses y años; si no, solo en el mes que miras.
   let lista = f ? Object.values(gastosByYear).flat().filter(g => !esIngreso(g)) : gastosDelMes(y, m);
-  if (gastosCatFiltro) lista = lista.filter(g => g.cat === gastosCatFiltro);
+  if (gastosCatFiltro === "__puntual") lista = lista.filter(g => g.puntual);
+  else if (gastosCatFiltro) lista = lista.filter(g => g.cat === gastosCatFiltro);
   if (f) lista = lista.filter(g => g.concepto.toLowerCase().includes(f) || catDe(g.cat).n.toLowerCase().includes(f));
   if (!lista.length) {
     return `<p style="font-size:13px; color:var(--gray); margin:0;">${f || gastosCatFiltro ? "Ningún gasto coincide con el filtro." : "Aún no has apuntado gastos en " + MONTHS[m] + "."}</p>`;
